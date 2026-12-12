@@ -8,7 +8,7 @@ were built to pay sponsors truguts that nobody paid in. This replaces them with 
 that invest in **deeds** to exact challenge setups and sign **racers** to contracts, where every
 trugut a sponsor earns is one somebody else spent.
 
-**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 is on `challenge/syndicates`.**
+**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47).**
 Everything past stage 2 (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
 called out where they appear.
 
@@ -720,7 +720,7 @@ check in `submit.js` (§10).
 - The old player sponsorships were refunded the same day: 📀14,250,000 to 12 buyers, every balance
   checked against a snapshot, all 72 records archived.
 
-### Stage 2 — Syndicates · **on `challenge/syndicates`**
+### Stage 2 — Syndicates · **shipped 2026-12-12 (PR #47)**
 Syndicates exist and can be seen; nothing about how money moves changes. Rent still splits by
 sponsorship count, as stage 0 set it up — which within one setup is the same as splitting by stake,
 because every sponsorship of a setup costs its circuit's price.
@@ -731,6 +731,7 @@ because every sponsorship of a setup costs its circuit's price.
   user records; the syndicate goes on the first, the one the bot uses. **Run it after the deploy**
   (or again after it): the backfill adds whatever rent and reroll payouts the live ledger doesn't
   already hold, so payouts made between a run and the deploy are picked up, and none count twice.
+  Applied 2026-12-12 before the deploy; a dry run after it found nothing left to backfill.
 - **A stake is recorded when a sponsorship is bought,** and buying one founds a syndicate if the
   player doesn't have one. The *Sponsor Challenge* shop item keeps selling until stage 3 turns it into
   Grand Opening.
