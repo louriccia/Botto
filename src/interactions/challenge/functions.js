@@ -673,8 +673,7 @@ exports.getPredictors = function (current_challenge) {
 }
 
 //The card's sponsor lines: each syndicate that controls this setup and its cut of what racers win
-//here, lead sponsor first, then what it's earned from this challenge once paid out. The daily
-//pays no sponsors, so there they're struck through.
+//here, lead sponsor first. The daily pays no sponsors, so there they're struck through.
 exports.getSponsorsString = function (current_challenge, db) {
     const sponsors = Object.entries(current_challenge.sponsors ?? {}).map(([id, s]) => ({ id: String(id), weight: Number(s?.take) || truguts.sponsor_cut }))
     if (!sponsors.length) {
@@ -688,8 +687,7 @@ exports.getSponsorsString = function (current_challenge, db) {
         .map(s => {
             const syn = exports.syndicateOf(db, s.id)
             const line = `Controlled by ${syn.emoji} **${syn.name}** (${exports.cutText(truguts.sponsor_rent * 100 * s.weight / total_weight)})`
-            const paid = Number(current_challenge.sponsor_earnings?.[s.id]) || 0
-            return (daily ? `~~${line}~~` : line) + (paid > 0 ? ` \`+📀${big_number(paid)}\`` : '')
+            return daily ? `~~${line}~~` : line
         })
         .join('\n')
 }
