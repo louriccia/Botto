@@ -736,8 +736,18 @@ because every sponsorship of a setup costs its circuit's price.
   Grand Opening.
 - **The ledger** (`challenge/ledger`): every rent and reroll payout from now on, by setup and
   syndicate, and the racer who paid it. Payouts since the stage 0 deploy are backfilled, rent split
-  between a challenge's racers by the rent each was charged. The old minted payouts aren't on it —
-  a syndicate's earnings start at the stage 0 deploy, and the old totals stay in the audit.
+  between a challenge's racers by the rent each was charged. A syndicate's rent starts at the stage
+  0 deploy.
+- **Legacy payouts:** what challenge sponsorships paid before stage 0 (Feb 2023 – Sep 2026) is on
+  the ledger too, as kind `legacy`: 762 challenges, 📀12.70B. Those truguts were minted on top of
+  winnings, so they never count as rent, in rankings or in the racers list; `/syndicates` shows them
+  on their own line, "Before rent". A challenge's `sponsor_earnings` mixed setup sponsors with the
+  racers' player sponsors (📀509.9B, left out); its sponsors list, set at the roll, tells them apart.
+  Where one member was both, the payout is split by the old formulas (setup `take` × revenue against
+  the player sponsorship's take% × that racer's revenue), which took 📀5.29B off 277 payouts. A
+  bribed challenge kept its rolled setup's sponsors, so its payout goes on the setup they held that
+  matches on everything the bribe didn't change; 46 with no single match count toward the syndicate
+  but sit on no setup. Member ids that lost digits are repaired from the sponsor's account.
 - **`/syndicates [name]`** — one view; `name` autocompletes, and empty shows your own. A card with
   the syndicate's rent earned (in all and the last 30 days), its rank, its sponsorships, lead
   positions and what it's put in. Under it:

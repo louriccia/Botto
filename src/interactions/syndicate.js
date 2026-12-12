@@ -58,16 +58,24 @@ function helpEmbed() {
 
 // Every ledger payout, grouped by the member it paid. Built once per version of the ledger: the
 // listener swaps in a new object on every change, so the cache follows it.
+// Rent and reroll payouts are the entries; 'legacy' payouts -- what challenge sponsorships paid
+// before rent, minted on top of winnings -- are only totalled, by member and by setup, so they
+// never count as rent, in rankings or in the racers list.
 const ledgerCache = new WeakMap();
-function ledgerByMember(db) {
+function ledgerIndex(db) {
     const ledger = db.ch.ledger ?? {};
     let index = ledgerCache.get(ledger);
     if (!index) {
-        index = {};
+        index = { byMember: {}, legacyByMember: {}, legacyByDeed: {} };
         Object.values(ledger).forEach(e => Object.entries(e?.shares ?? {}).forEach(([m, v]) => {
             const amount = Number(v) || 0;
             if (amount <= 0) return;
-            const mine = index[m] = index[m] ?? { total: 0, entries: [] };
+            if (e.kind == 'legacy') {
+                index.legacyByMember[m] = (index.legacyByMember[m] ?? 0) + amount;
+                if (e.deed) index.legacyByDeed[e.deed] = (index.legacyByDeed[e.deed] ?? 0) + amount;
+                return;
+            }
+            const mine = index.byMember[m] = index.byMember[m] ?? { total: 0, entries: [] };
             mine.total += amount;
             mine.entries.push({ deed: e.deed, racer: e.racer ?? null, kind: e.kind, date: Number(e.date) || 0, amount });
         }));
@@ -75,6 +83,7 @@ function ledgerByMember(db) {
     }
     return index;
 }
+const ledgerByMember = db => ledgerIndex(db).byMember;
 
 const ownerOf = (db, member_id) => Object.values(db.user ?? {}).find(u => u?.discordID == member_id);
 
@@ -222,10 +231,15 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
         ].filter(Boolean).join('\n'))
         .setColor(COLOR)
         .addFields(
-            { name: 'Rent earned', value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days`, inline: false },
+            {
+                name: 'Rent earned',
+                value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days` +
+                    (ledgerIndex(db).legacyByMember[member_id] ? `\n-# Before rent: ${tg(ledgerIndex(db).legacyByMember[member_id])} minted by the old payouts, Feb 2023 – Sep 2026` : ''),
+                inline: false,
+            },
             { name: 'Sponsorships', value: holdings.length ? `**${holdings.length}** setups · lead sponsor on **${holdings.filter(h => h.lead).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} put in` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
         )
-        .setFooter({ text: 'Rent is counted from 27 Sep 2026, when sponsors started being paid in rent.' });
+        .setFooter({ text: 'Rent is counted from 27 Sep 2026, when sponsors started being paid in rent. Before that, sponsors were paid in new truguts.' });
 
     return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(holdings), racerSelect(db, member_id, racers), buttonRow(member_id)] };
 }
@@ -240,7 +254,8 @@ function setupView(db, id) {
     const lead = leadSponsor(db, deed);
     const setup = getSponsors({ track: deed.track, racer: deed.racer, conditions: deed.conditions }, db);
     const now = Date.now();
-    const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id);
+    const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id && e.kind != 'legacy');
+    const legacy = ledgerIndex(db).legacyByDeed[id] ?? 0;
     const runs30 = Object.values(db.ch.times ?? {}).filter(t => t.date > now - DAY30 && t.track == deed.track && t.racer == deed.racer && t.conditions && ['laps', 'nu', 'mirror', 'skips', 'backwards'].every(k => (t.conditions[k] ?? false) == (deed.conditions?.[k] ?? false)));
 
     const sponsorLines = stakes
@@ -252,7 +267,9 @@ function setupView(db, id) {
         .setColor(COLOR)
         .addFields(
             { name: 'Sponsors', value: sponsorLines.join('\n').slice(0, 1024) || 'None', inline: false },
-            { name: 'Rent', value: `${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here · none on the daily or below level 5 · ${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} paid in all`, inline: false },
+            { name: 'Rent', value: `${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here · none on the daily or below level 5 · ${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} paid in all` +
+                (legacy ? `
+-# Before rent: ${tg(legacy)} minted by the old payouts` : ''), inline: false },
             { name: 'Sponsor time', value: setup.sponsor?.time ? `\`${time_fix(setup.sponsor.time)}\` by ${escapeMarkdown(setup.sponsor.name ?? '')}` : 'None yet: a sponsor has to race it', inline: true },
             { name: 'Last 30 days', value: `${plural(runs30.length, 'run')} · ${tg(entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + Number(e.amount), 0))} rent`, inline: true },
         );

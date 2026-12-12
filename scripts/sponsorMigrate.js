@@ -52,8 +52,8 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
     : [c.track, c.racer, c.conditions.laps, c.conditions.nu ? 1 : 0, c.conditions.mirror ? 1 : 0, c.conditions.skips ? 1 : 0, c.conditions.backwards ? 1 : 0].join('_');
 
 (async () => {
-    const [sponsorships, users, challenges, ledger] = await Promise.all(
-        ['challenge/sponsorships', 'users', 'challenge/challenges', 'challenge/ledger'].map(p => database.ref(p).once('value').then(s => s.val() ?? {}))
+    const [sponsorships, users, challenges, ledger, playerArchive] = await Promise.all(
+        ['challenge/sponsorships', 'users', 'challenge/challenges', 'challenge/ledger', 'challenge/archive/player_sponsorships'].map(p => database.ref(p).once('value').then(s => s.val() ?? {}))
     );
     // Some Discord ids have several user records. The bot always uses the first (see
     // get_user_key_by_discord_id), so the syndicate has to go on that one too.
@@ -162,6 +162,88 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
         }
     });
 
+    // ---- legacy: what challenge sponsorships paid before stage 0
+    // Those payouts were minted on top of the racer's winnings, not rent, so they go on the ledger
+    // as kind 'legacy', which the bot keeps out of rent totals, rankings and the racers list.
+    // A challenge's sponsor_earnings mixed two payouts: its setup's sponsors (revenue × take) and the
+    // racers' player sponsors, retired and refunded in 2026. The challenge's own sponsors list, set
+    // at the roll, says which members were setup sponsors; everyone else was a player sponsor and
+    // is left out. Reroll costs paid to sponsors (sponsors[member].earnings) count too.
+    const memberOfAccount = key => users[key]?.discordID ? String(users[key].discordID) : null;
+    // a member id saved as a number lost its last digits; the sponsor's account key fixes it
+    const realMember = (m, s) => accountByMember[m] ? m : (memberOfAccount(s?.user) ?? m);
+    // player sponsorships, archived when they were refunded (and any still on a profile):
+    // `${buyerAccount}|${sponsoredAccount}` -> [{ take (percent), date bought }]
+    const playerTakes = {};
+    const notePlayer = (sponsored, r) => { if (r?.player) (playerTakes[`${r.player}|${sponsored}`] = playerTakes[`${r.player}|${sponsored}`] ?? []).push({ take: Number(r.take) || 0, date: Number(r.date) || 0 }) };
+    Object.entries(playerArchive).forEach(([sponsored, records]) => Object.values(records ?? {}).forEach(r => notePlayer(sponsored, r)));
+    Object.entries(users).forEach(([sponsored, u]) => Object.values(u?.random?.sponsors ?? {}).forEach(r => notePlayer(sponsored, r)));
+
+    // The setup sponsor's part of a payout that also held a player sponsorship. The old code paid a
+    // setup sponsor revenue × take, and a player sponsor that racer's revenue × take%, both into one
+    // sum, with the same doubling for Sorry About the Mess. So the setup's part is its weight's
+    // share of the two. Revenue is each racer's last recorded winnings.
+    const setupPart = (c, buyer, setupTake, paid) => {
+        let setupWeight = 0, playerWeight = 0;
+        Object.entries(c.earnings ?? {}).forEach(([r, e]) => {
+            const revenue = Number(e?.truguts_earned) || 0;
+            setupWeight += revenue * setupTake;
+            const account = accountByMember[r]?.key;
+            const pct = (playerTakes[`${buyer}|${account}`] ?? []).filter(p => !p.date || p.date <= c.created).reduce((a, p) => a + p.take, 0);
+            playerWeight += revenue * pct / 100;
+        });
+        return playerWeight > 0 ? { amount: Math.round(paid * setupWeight / (setupWeight + playerWeight)), mixed: true } : { amount: paid, mixed: false };
+    };
+
+    // The setup a legacy payout belongs to. A challenge's sponsors were set at the roll, so on an
+    // unbribed challenge they sponsored exactly the setup raced. A bribe left the rolled setup's
+    // sponsors in place: theirs is the setup they hold that matches it on everything the bribe
+    // didn't change, when there's exactly one.
+    const legacyDeed = (c, holders) => {
+        if (Array.isArray(c.track) || !c.conditions) return { deed: null, how: 'multi-track' };
+        const keep = [!c.track_bribe && 'track', !c.racer_bribe && 'racer', !c.condition_bribe && 'conditions'].filter(Boolean);
+        if (keep.length == 3) return { deed: deedId(c), how: 'raced' };
+        const same = (d, k) => k == 'conditions'
+            ? ['laps', 'nu', 'mirror', 'skips', 'backwards'].every(x => (k == 'laps' ? d.conditions?.[x] == c.conditions?.[x] : !!d.conditions?.[x] == !!c.conditions?.[x]))
+            : d[k] == c[k];
+        const candidates = Object.entries(deeds).filter(([, d]) => holders.some(m => Number(d?.stakes?.[m]) > 0) && keep.every(k => same(d, k)));
+        if (candidates.length == 1) return { deed: candidates[0][0], how: 'bribed' };
+        return { deed: null, how: 'unplaced' };
+    };
+
+    const legacy = [];
+    const legacyReport = { challenges: 0, total: 0, player_sponsor_payouts_left_out: 0, player_sponsor_total_left_out: 0, raced: 0, bribed: 0, 'multi-track': 0, unplaced: 0, ids_repaired: 0, mixed_payouts_split: 0, player_part_split_off: 0, unknown_member_dropped: 0 };
+    const staleLegacy = new Set(Object.keys(ledger).filter(k => k.startsWith('legacy_')));
+    Object.entries(challenges).forEach(([id, c]) => {
+        if (!c || !(c.created < STAGE0)) return;
+        const shares = {};
+        const add = (m, s, v) => {
+            const member = realMember(m, s);
+            if (member != m) legacyReport.ids_repaired++;
+            if (!accountByMember[member]) { legacyReport.unknown_member_dropped++; return; }
+            shares[member] = (shares[member] ?? 0) + v;
+        };
+        Object.entries(c.sponsor_earnings ?? {}).forEach(([m, v]) => {
+            v = Math.round(Number(v) || 0);
+            if (v <= 0) return;
+            const s = c.sponsors?.[m];
+            if (!s) { legacyReport.player_sponsor_payouts_left_out++; legacyReport.player_sponsor_total_left_out += v; return; }
+            const buyer = accountByMember[realMember(m, s)]?.key;
+            const part = setupPart(c, buyer, Number(s.take) || 0, v);
+            if (part.mixed) { legacyReport.mixed_payouts_split++; legacyReport.player_part_split_off += v - part.amount; }
+            if (part.amount > 0) add(m, s, part.amount);
+        });
+        Object.entries(c.sponsors ?? {}).forEach(([m, s]) => { const v = Math.round(Number(s?.earnings) || 0); if (v > 0) add(m, s, v) });
+        if (!Object.keys(shares).length) return;
+        const { deed, how } = legacyDeed(c, Object.keys(shares));
+        legacyReport[how]++;
+        legacyReport.challenges++;
+        const amount = Object.values(shares).reduce((a, b) => a + b, 0);
+        legacyReport.total += amount;
+        staleLegacy.delete(`legacy_${id}`);
+        legacy.push({ key: `legacy_${id}`, entry: { deed, challenge: id, date: c.created, kind: 'legacy', racer: null, amount, shares, backfilled: true } });
+    });
+
     const shared = Object.entries(deeds).filter(([, d]) => Object.keys(d.stakes).length > 1);
     console.log(`${apply ? 'APPLYING' : 'DRY RUN'}:`);
     console.log(JSON.stringify({
@@ -174,9 +256,12 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
         ledger_backfill: backfill.map(b => `${b.entry.challenge} ${b.entry.kind}: 📀${b.entry.amount.toLocaleString()}`),
         ledger_backfill_total: backfill.reduce((a, b) => a + b.entry.amount, 0),
         stale_backfill_to_remove: [...staleBackfill],
+        legacy: { ...legacyReport, stale_to_remove: staleLegacy.size },
+        legacy_by_syndicate: Object.entries(legacy.reduce((a, l) => { Object.entries(l.entry.shares).forEach(([m, v]) => { a[m] = (a[m] ?? 0) + v }); return a; }, {}))
+            .sort((a, b) => b[1] - a[1]).map(([m, v]) => `${accountByMember[m]?.name ?? m}: 📀${v.toLocaleString()}`),
         not_migrated: unplaced,
     }, null, 2));
-    if (outArg) fs.writeFileSync(outArg, JSON.stringify({ deeds, founding, backfill, unplaced }, null, 2));
+    if (outArg) fs.writeFileSync(outArg, JSON.stringify({ deeds, founding, backfill, legacy, unplaced }, null, 2));
     if (!liveEntries) {
         console.log('\nThe ledger has no entries from the bot yet: the bot that writes it is not deployed, or nothing has paid since.' +
             '\nRun this again with --apply after the deploy, so payouts made in between are backfilled too.');
@@ -191,8 +276,12 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
     for (const f of founding) await database.ref(`users/${f.key}/random/syndicate`).set(f.syndicate);
     for (const b of backfill) await database.ref(`challenge/ledger/${b.key}`).set(b.entry);
     for (const key of staleBackfill) await database.ref(`challenge/ledger/${key}`).remove();
+    // legacy entries go in one multi-path update: there are hundreds
+    const legacyUpdate = Object.fromEntries([...legacy.map(l => [l.key, l.entry]), ...[...staleLegacy].map(k => [k, null])]);
+    if (Object.keys(legacyUpdate).length) await database.ref('challenge/ledger').update(legacyUpdate);
     console.log(`\nWrote ${Object.keys(deeds).length} setups, founded ${founding.length} syndicates, backfilled ${backfill.length} ledger entries` +
-        (staleBackfill.size ? `, removed ${staleBackfill.size} stale backfill entries.` : '.'));
+        (staleBackfill.size ? `, removed ${staleBackfill.size} stale backfill entries` : '') +
+        `, wrote ${legacy.length} legacy entries` + (staleLegacy.size ? `, removed ${staleLegacy.size} stale legacy entries.` : '.'));
 
     if (notify) {
         if (!process.env.token) { console.log('--notify needs the bot token (token) in the environment; no DMs sent.'); process.exit(0); }
