@@ -24,6 +24,7 @@ const { number_with_commas, time_fix } = require('../generic.js');
 const { get_user_key_by_discord_id } = require('../user.js');
 const {
     setupName, syndicateOf, syndicateNameTaken, defaultSyndicateName, leadSponsor, getSponsors,
+    generateChallengeTitle, deedId,
 } = require('./challenge/functions.js');
 
 const COLOR = '#FAA61A';
@@ -166,7 +167,26 @@ function navSelect(db, member_id, page) {
     return new ActionRowBuilder().addComponents(select);
 }
 
-function setupSelect(holdings) {
+// What a sponsored challenge is called in a list: the title the sponsor gave it, or else the
+// challenge's own title as generateChallengeTitle writes it, made plain -- a select option can't
+// render its bold, its custom emoji or its emoji shortcodes.
+function sponsorTitle(db, id, member_id) {
+    const mine = Object.values(db.ch.sponsors ?? {})
+        .filter(s => s?.title && deedId(s) == id && (String(s.sponsor?.member ?? s.sponsor?.member_id ?? '') == String(member_id) || db.user?.[s.sponsor?.user]?.discordID == member_id))
+        .sort((a, b) => (Number(b.created) || 0) - (Number(a.created) || 0))[0];
+    return mine?.title?.trim() || null;
+}
+function challengeName(deed) {
+    return generateChallengeTitle({ track: deed.track, racer: deed.racer, conditions: { laps: 3, ...deed.conditions } })
+        .replace(/<a?:\w+:\d+>/g, '')
+        .replace(/:[a-z0-9_+-]+:/gi, '')
+        .replace(/[*_~]/g, '')
+        .replace(/\s+,/g, ',')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function setupSelect(db, member_id, holdings) {
     const select = new StringSelectMenuBuilder().setCustomId('syndicate_setup');
     if (!holdings.length) {
         return new ActionRowBuilder().addComponents(select.setPlaceholder('No sponsored challenges yet').addOptions({ label: 'None', value: 'none' }).setDisabled(true));
@@ -174,7 +194,7 @@ function setupSelect(holdings) {
     return new ActionRowBuilder().addComponents(select
         .setPlaceholder(holdings.length > 25 ? `Top 25 of ${holdings.length} sponsored challenges, by rent` : `${plural(holdings.length, 'sponsored challenge')}, by rent`)
         .addOptions(holdings.slice(0, 25).map(h => ({
-            label: setupName(h.deed).slice(0, 100),
+            label: (sponsorTitle(db, h.id, member_id) ?? challengeName(h.deed)).slice(0, 100),
             description: `${tg(h.earned)} earned · ${Math.round(h.share * 100)}% share${h.lead ? ' · lead sponsor' : ''}`.slice(0, 100),
             value: h.id,
         }))));
@@ -241,7 +261,7 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
         )
         .setFooter({ text: 'Rent is counted from 27 Sep 2026, when sponsors started being paid in rent. Before that, sponsors were paid in new truguts.' });
 
-    return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(holdings), racerSelect(db, member_id, racers), buttonRow(member_id)] };
+    return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), racerSelect(db, member_id, racers), buttonRow(member_id)] };
 }
 
 function setupView(db, id) {
