@@ -97,7 +97,11 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
     // backfilled, per challenge, per kind, per member. That covers payouts from before the ledger
     // existed and any made between this script running and the deploy, so running it again after
     // the deploy closes the gap. Backfill entries are recomputed (and overwritten) every run.
+    // Each entry names the racer who paid it, as the bot's own entries do: rent is split between the
+    // challenge's racers by the rent each was charged (saved on their earnings), a reroll is the
+    // challenge's player's.
     const liveShares = {}; // `${challenge}|${kind}` -> member -> amount, from entries the bot wrote
+    const liveRent = {};   // challenge -> racer -> rent the bot's entries already hold
     let liveEntries = 0;
     Object.entries(ledger).forEach(([key, e]) => {
         if (!e?.challenge || e.backfilled || key.startsWith('backfill_')) return;
@@ -105,27 +109,56 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
         const k = `${e.challenge}|${e.kind}`;
         liveShares[k] = liveShares[k] ?? {};
         Object.entries(e.shares ?? {}).forEach(([m, v]) => { liveShares[k][m] = (liveShares[k][m] ?? 0) + (Number(v) || 0) });
+        if (e.kind == 'rent' && e.racer) {
+            liveRent[e.challenge] = liveRent[e.challenge] ?? {};
+            liveRent[e.challenge][e.racer] = (liveRent[e.challenge][e.racer] ?? 0) + (Number(e.amount) || 0);
+        }
     });
     const unaccounted = (paid, k) => Object.fromEntries(Object.entries(paid)
         .map(([m, v]) => [m, Math.round((Number(v) || 0) - (liveShares[k]?.[m] ?? 0))])
         .filter(([, v]) => v > 0));
     const backfill = [];
     const staleBackfill = new Set(Object.keys(ledger).filter(k => k.startsWith('backfill_')));
-    const addBackfill = (key, id, c, kind, shares) => {
+    const addBackfill = (key, id, c, kind, racer, shares) => {
         if (!Object.keys(shares).length) return;
         staleBackfill.delete(key);
-        backfill.push({ key, entry: { deed: deedId(c), challenge: id, date: c.created, kind, racer: null, amount: Object.values(shares).reduce((a, b) => a + b, 0), shares, backfilled: true } });
+        backfill.push({ key, entry: { deed: deedId(c), challenge: id, date: c.created, kind, racer: racer ?? null, amount: Object.values(shares).reduce((a, b) => a + b, 0), shares, backfilled: true } });
+    };
+    // split each member's amount between racers by weight, rounding so the parts add up exactly
+    const splitShares = (shares, weights) => {
+        const racers = Object.keys(weights);
+        const total = racers.reduce((a, r) => a + weights[r], 0);
+        const out = Object.fromEntries(racers.map(r => [r, {}]));
+        Object.entries(shares).forEach(([m, amount]) => {
+            let left = amount;
+            racers.forEach((r, i) => {
+                const part = i == racers.length - 1 ? left : Math.round(amount * weights[r] / total);
+                left -= part;
+                if (part > 0) out[r][m] = part;
+            });
+        });
+        return out;
     };
     Object.entries(challenges).forEach(([id, c]) => {
         if (!c) return;
         // stage 0 saves the rent on each submission; minted payouts before it never did. That also
         // catches a challenge rolled just before the deploy and raced just after.
         const rentEra = c.created >= STAGE0 || Object.values(c.earnings ?? {}).some(e => Number(e?.rent) > 0);
-        if (rentEra) addBackfill(`backfill_${id}`, id, c, 'rent', unaccounted(c.sponsor_earnings ?? {}, `${id}|rent`));
+        if (rentEra) {
+            const shares = unaccounted(c.sponsor_earnings ?? {}, `${id}|rent`);
+            const weights = Object.fromEntries(Object.entries(c.earnings ?? {})
+                .map(([r, e]) => [r, (Number(e?.rent) || 0) - (liveRent[id]?.[r] ?? 0)])
+                .filter(([, v]) => v > 0));
+            if (Object.keys(weights).length) {
+                Object.entries(splitShares(shares, weights)).forEach(([r, part]) => addBackfill(`backfill_${id}_${r}`, id, c, 'rent', r, part));
+            } else {
+                addBackfill(`backfill_${id}`, id, c, 'rent', null, shares);
+            }
+        }
         // a reroll before stage 0 paid every sponsor the full cost, minted; only split ones count
         if (c.created >= STAGE0) {
             const paid = Object.fromEntries(Object.entries(c.sponsors ?? {}).map(([m, s]) => [m, s?.earnings ?? 0]));
-            addBackfill(`backfill_reroll_${id}`, id, c, 'reroll', unaccounted(paid, `${id}|reroll`));
+            addBackfill(`backfill_reroll_${id}`, id, c, 'reroll', c.player?.member, unaccounted(paid, `${id}|reroll`));
         }
     });
 
@@ -170,7 +203,7 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
                 const channel = await rest.post(Routes.userChannels(), { body: { recipient_id: f.member } });
                 await rest.post(Routes.channelMessages(channel.id), { body: { content:
                     `📢 Your challenge sponsorships are now held by your syndicate, **${f.syndicate.name}**.\n` +
-                    `Rename it and give it an emoji and a motto with \`/syndicate found\`, and see what your sponsorships earn with \`/syndicate view\`.` } });
+                    `See what your sponsorships earn with \`/syndicates\`, and rename it or give it an emoji and a motto with ⚙️ there.` } });
                 console.log(`  DM sent to ${accountByMember[f.member].name}`);
             } catch (e) {
                 console.log(`  couldn't DM ${accountByMember[f.member].name}: ${e.message}`);

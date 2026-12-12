@@ -184,7 +184,7 @@ works any time.
 
 - **The 📜 Sponsor button** shows on a challenge card once you've submitted a time on it, for your
   own syndicate and for every syndicate you're signed to, and on the deed's page in
-  `/syndicate lookup` for any deed your racers have raced.
+  `/syndicates name:` for any deed your racers have raced.
 - **Only times submitted after investing launches count.** Otherwise veterans would open with
   access to thousands of deeds on day one.
 - **Signing racers widens a syndicate's reach.** Every deed a signed racer races during their
@@ -319,13 +319,13 @@ free.
 
 - **Separate from its founder's racer**, one per player. Its roster is its founder plus everyone
   under contract. It can't sign its own founder.
-- **Founding:** free, from `/syndicate` or the first time you invest. Name (≤32 characters, unique),
+- **Founding:** free, from ⚙️ in `/syndicates` or the first time you invest. Name (≤32 characters, unique),
   emoji, motto (≤100). Stored at `users/{key}/random/syndicate`.
 - **Wallet:** spends and earns from its founder's trugut balance.
 - **Ledger:** every deed and contract, with lifetime invested and earned and 30-day earnings,
   appended to `challenge/deeds/{id}/ledger` and `challenge/contracts/{id}/ledger`.
-- **`/syndicate`:** holdings and shares, where it controls and where it's Ace, Garages, top
-  earners, the roster, recent outbids. **`/syndicate lookup`:** anyone else's.
+- **`/syndicates`:** holdings and shares, where it controls and where it's Ace, Garages, top
+  earners, the roster, recent outbids. **`/syndicates name:`:** anyone else's.
 - **Leaderboards:** by 30-day rent, and a team leaderboard by the racer XP its roster earns each
   month.
 - **On challenge cards:** `📢 {emoji} {Syndicate} · rent 12%`.
@@ -568,7 +568,7 @@ when it becomes relevant.
 
 ### 11.2 The five lines
 
-The whole system, for `/syndicate help` and the first-time popup. A player who can repeat these
+The whole system, for the ❔ in `/syndicates` and the first-time popup. A player who can repeat these
 back can play; everything else is detail they meet as it comes up.
 
 > 1. Race a challenge, and you can sponsor it.
@@ -610,7 +610,7 @@ When an amount would make you lead sponsor, it says what that does: *"You'd beco
 Rent here drops to 10% (your Garage: 0 of 40)."* That surfaces the cost of taking control (§6.5)
 exactly when it matters, with no explanation needed.
 
-**The challenge's page** in `/syndicate lookup`: its sponsors and shares, the lead sponsor and their
+**The challenge's page** in `/syndicates name:`: its sponsors and shares, the lead sponsor and their
 Garage, the Ace and their time, and 30 days of runs and rent.
 
 **Contract offer:**
@@ -631,14 +631,14 @@ The scouting report (§9.8) sits under it for the syndicate's side.
   other variants drops to 17.1%."*
 - *"Hutt & Sons took Ace on … — Kiro, 1:02.345, 0.4s faster than you."*
 
-**`/syndicate`** always shows what you owe and to whom, if anything.
+**`/syndicates`** always shows what you owe and to whom, if anything.
 
 ### 11.4 Features appear when they're relevant
 
 - **Most racers** only ever see the rent line, the Ace time and their receipt. That's enough to
   play.
 - **Sponsoring** appears once you've raced a challenge — the 📜 Sponsor button — and the rest of
-  `/syndicate` once you've founded one.
+  `/syndicates` once you've founded one.
 - **Contracts** appear at level 5.
 - **Rare rules explain themselves where they apply.** The conflict-of-interest rule is one line on
   the screen it affects: *"Your times count for Hutt & Sons here while your contract runs."*
@@ -649,7 +649,7 @@ The scouting report (§9.8) sits under it for the syndicate's side.
   time, not once.
 - **"My rent went down and I didn't do anything."** Someone took lead on one of your variants; the
   alert says so, with the new rate.
-- **Payback from several contracts** — always visible in `/syndicate`, with who it's owed to.
+- **Payback from several contracts** — always visible in `/syndicates`, with who it's owed to.
 
 ---
 
@@ -735,15 +735,22 @@ because every sponsorship of a setup costs its circuit's price.
   player doesn't have one. The *Sponsor Challenge* shop item keeps selling until stage 3 turns it into
   Grand Opening.
 - **The ledger** (`challenge/ledger`): every rent and reroll payout from now on, by setup and
-  syndicate. Payouts since the stage 0 deploy are backfilled. The old minted payouts aren't on it —
+  syndicate, and the racer who paid it. Payouts since the stage 0 deploy are backfilled, rent split
+  between a challenge's racers by the rent each was charged. The old minted payouts aren't on it —
   a syndicate's earnings start at the stage 0 deploy, and the old totals stay in the audit.
-- **`/syndicate view [player]`** — a syndicate's sponsorships, share of each, lead positions, rent
-  earned in all and in the last 30 days, and a menu to open any sponsorship's page: its sponsors and
-  shares, the rent, its sponsor time, and its last 30 days.
-- **`/syndicate found`** — name (unique, 2–32 characters, renamed at most once a week), emoji and
-  motto; emoji and motto change any time. Founding is free and doesn't need a sponsorship.
-  **`/syndicate help`** — the explainer, written for how sponsoring works today.
-  **`/syndicate reset player`** — moderators: back to the default name, motto cleared.
+- **`/syndicates [name]`** — one view; `name` autocompletes, and empty shows your own. A card with
+  the syndicate's rent earned (in all and the last 30 days), its rank, its sponsorships, lead
+  positions and what it's put in. Under it:
+  1. every syndicate, ranked by rent earned, paginated past 25 — picking one opens it;
+  2. its top 25 sponsored challenges by rent — each opens that sponsorship's page: its sponsors and
+     shares, the rent, its sponsor time, and its last 30 days;
+  3. its top 25 racers by the rent their runs have paid it — each shows what they paid, and where;
+  4. ⚙️ and ❔. ⚙️ is the owner's name (unique, 2–32 characters, renamed at most once a week),
+     emoji and motto; emoji and motto change any time. Founding is free and doesn't need a
+     sponsorship. On someone else's syndicate it offers a moderator the reset (default name, motto
+     cleared). ❔ is the explainer, written for how sponsoring works today.
+
+  Whoever ran the command browses in place; anyone else clicking gets their own ephemeral copy.
 - **Default names:** "{player}'s Syndicate", or the player's name alone where that runs past 32
   characters.
 - **The card** reads `Sponsored by 📢 **Hutt & Sons** · rent 10%` (with `+N` for co-sponsors and
