@@ -1,11 +1,10 @@
 // Syndicates: a player's sponsoring body (docs/sponsorship.md §7). This is stage 2 -- the name,
-// the ledger and the views. Rent still works as stage 0 set it up; nothing here moves truguts.
+// the ledger and the views. Sponsors are still paid as stage 0 set it up; nothing here moves truguts.
 //
 // One view, reached from /syndicates [name]. Under the syndicate's card:
-//   1. every syndicate, by rent earned, paginated     syndicate_nav_<memberId>      (select)
-//   2. its top 25 sponsored challenges, by rent       syndicate_setup               (select, value = deed id)
-//   3. its top 25 racers, by the rent their runs paid  syndicate_racer_<memberId>    (select, value = racer id)
-//   4. ⚙️ manage and ❔ help                          syndicate_manage_<memberId> / syndicate_help (buttons)
+//   1. every syndicate, by earnings, paginated        syndicate_nav_<memberId>      (select)
+//   2. its top 25 sponsored challenges, by earnings   syndicate_setup               (select, value = deed id)
+//   3. ⚙️ manage and ❔ help                          syndicate_manage_<memberId> / syndicate_help (buttons)
 // Behind them:
 //   syndicate_save               (modal submit) -> validate and save the name, emoji and motto
 //   syndicate_reset_<memberId>   (button)       -> moderators: back to the default name
@@ -41,10 +40,10 @@ const EMOJI = /^(<a?:\w{2,32}:\d{17,20}>|\p{Regional_Indicator}{2}|[0-9#*]️?�
 const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy} ${title}`).setDescription(desc).setColor('#ED4245');
 
 const HELP = [
-    '**1.** Sponsor a challenge from the 🛒 shop: pick a circuit, and you get a random setup to sponsor.',
-    `**2.** Whenever someone else races that exact setup, its sponsors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** — taken from their winnings, never added on top.`,
+    '**1.** Sponsor a challenge from the 🛒 shop: pick a circuit, and you get a random challenge to sponsor.',
+    `**2.** Whenever someone else races that exact challenge, its sponsors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** — taken from their winnings, never added on top.`,
     '**3.** Your fastest time on it is the **sponsor time**. Racers who beat it get a bonus, once each.',
-    '**4.** No rent is charged on the Challenge of the Day, from players below level 5, or on your own runs.',
+    '**4.** Sponsors earn nothing on the Challenge of the Day, from players below level 5, or from their own runs.',
     '**5.** Your sponsorships are held through your **syndicate**. Name it, and give it an emoji and a motto, with ⚙️ in `/syndicates`.',
 ].join('\n');
 
@@ -59,23 +58,17 @@ function helpEmbed() {
 
 // Every ledger payout, grouped by the member it paid. Built once per version of the ledger: the
 // listener swaps in a new object on every change, so the cache follows it.
-// Rent and reroll payouts are the entries; 'legacy' payouts -- what challenge sponsorships paid
-// before rent, minted on top of winnings -- are only totalled, by member and by setup, so they
-// never count as rent, in rankings or in the racers list.
+// Every kind counts as earnings: rent, reroll costs, and 'legacy' (what sponsorships paid before
+// 27 Sep 2026, when sponsors were paid in new truguts).
 const ledgerCache = new WeakMap();
 function ledgerIndex(db) {
     const ledger = db.ch.ledger ?? {};
     let index = ledgerCache.get(ledger);
     if (!index) {
-        index = { byMember: {}, legacyByMember: {}, legacyByDeed: {} };
+        index = { byMember: {} };
         Object.values(ledger).forEach(e => Object.entries(e?.shares ?? {}).forEach(([m, v]) => {
             const amount = Number(v) || 0;
             if (amount <= 0) return;
-            if (e.kind == 'legacy') {
-                index.legacyByMember[m] = (index.legacyByMember[m] ?? 0) + amount;
-                if (e.deed) index.legacyByDeed[e.deed] = (index.legacyByDeed[e.deed] ?? 0) + amount;
-                return;
-            }
             const mine = index.byMember[m] = index.byMember[m] ?? { total: 0, entries: [] };
             mine.total += amount;
             mine.entries.push({ deed: e.deed, racer: e.racer ?? null, kind: e.kind, date: Number(e.date) || 0, amount });
@@ -88,7 +81,7 @@ const ledgerByMember = db => ledgerIndex(db).byMember;
 
 const ownerOf = (db, member_id) => Object.values(db.user ?? {}).find(u => u?.discordID == member_id);
 
-// Every founded syndicate, ranked by rent earned (then by what's been put in, then by name)
+// Every started syndicate, ranked by earnings (then by what's been invested, then by name)
 function rankedSyndicates(db) {
     const ledger = ledgerByMember(db);
     const staked = {};
@@ -122,19 +115,6 @@ function holdingsOf(db, member_id) {
         .sort((a, b) => b.earned - a.earned || b.stake - a.stake);
 }
 
-// the racers whose runs have paid a member rent (and reroll costs), most first
-function racersOf(db, member_id) {
-    const byRacer = {};
-    (ledgerByMember(db)[member_id]?.entries ?? []).forEach(e => {
-        if (!e.racer) return;
-        const r = byRacer[e.racer] = byRacer[e.racer] ?? { racer: String(e.racer), paid: 0, runs: 0, deeds: {} };
-        r.paid += e.amount;
-        r.runs += 1;
-        if (e.deed) r.deeds[e.deed] = (r.deeds[e.deed] ?? 0) + e.amount;
-    });
-    return Object.values(byRacer).sort((a, b) => b.paid - a.paid || b.runs - a.runs);
-}
-
 // ---- views
 
 // a select option's emoji: unicode only, since a custom emoji from another server can't be shown
@@ -149,7 +129,7 @@ function navSelect(db, member_id, page) {
     const start = page * size;
     const options = ranked.slice(start, start + size).map((s, i) => ({
         label: `${start + i + 1}. ${s.syndicate.name}`.slice(0, 100),
-        description: `${tg(s.earned)} earned · ${tg(s.staked)} put in`.slice(0, 100),
+        description: `${tg(s.earned)} earned · ${tg(s.staked)} invested`.slice(0, 100),
         value: `m:${s.member}`,
         emoji: optionEmoji(s.syndicate.emoji),
         default: s.member == String(member_id),
@@ -158,7 +138,7 @@ function navSelect(db, member_id, page) {
     if (page < pages - 1) options.push({ label: `Next page (${page + 2} of ${pages})`, value: `page:${page + 1}`, emoji: '➡️' });
     const select = new StringSelectMenuBuilder()
         .setCustomId(`syndicate_nav_${member_id}`)
-        .setPlaceholder(pages > 1 ? `Syndicates by rent earned · page ${page + 1} of ${pages}` : 'Syndicates by rent earned');
+        .setPlaceholder(pages > 1 ? `Syndicates by earnings · page ${page + 1} of ${pages}` : 'Syndicates by earnings');
     if (!options.length) {
         select.addOptions({ label: 'No syndicates yet', value: 'none' }).setDisabled(true);
     } else {
@@ -192,25 +172,11 @@ function setupSelect(db, member_id, holdings) {
         return new ActionRowBuilder().addComponents(select.setPlaceholder('No sponsored challenges yet').addOptions({ label: 'None', value: 'none' }).setDisabled(true));
     }
     return new ActionRowBuilder().addComponents(select
-        .setPlaceholder(holdings.length > 25 ? `Top 25 of ${holdings.length} sponsored challenges, by rent` : `${plural(holdings.length, 'sponsored challenge')}, by rent`)
+        .setPlaceholder(holdings.length > 25 ? `Top 25 of ${holdings.length} sponsored challenges, by earnings` : `${plural(holdings.length, 'sponsored challenge')}, by earnings`)
         .addOptions(holdings.slice(0, 25).map(h => ({
             label: (sponsorTitle(db, h.id, member_id) ?? challengeName(h.deed)).slice(0, 100),
             description: `${tg(h.earned)} earned · ${Math.round(h.share * 100)}% share${h.lead ? ' · lead sponsor' : ''}`.slice(0, 100),
             value: h.id,
-        }))));
-}
-
-function racerSelect(db, member_id, racers) {
-    const select = new StringSelectMenuBuilder().setCustomId(`syndicate_racer_${member_id}`);
-    if (!racers.length) {
-        return new ActionRowBuilder().addComponents(select.setPlaceholder('No racers have paid it rent yet').addOptions({ label: 'None', value: 'none' }).setDisabled(true));
-    }
-    return new ActionRowBuilder().addComponents(select
-        .setPlaceholder(racers.length > 25 ? `Top 25 of ${racers.length} racers who've paid it rent` : `${plural(racers.length, 'racer')} who've paid it rent`)
-        .addOptions(racers.slice(0, 25).map(r => ({
-            label: (ownerOf(db, r.racer)?.name ?? 'Unknown racer').slice(0, 100),
-            description: `${tg(r.paid)} paid · ${plural(r.runs, 'run')} · ${plural(Object.keys(r.deeds).length, 'setup')}`.slice(0, 100),
-            value: r.racer,
         }))));
 }
 
@@ -229,8 +195,8 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
     if (!syndicate?.name) {
         const own = member_id == String(viewer_id);
         const embed = new EmbedBuilder()
-            .setTitle(own ? "📢 You haven't founded a syndicate yet" : `📢 ${user?.name ?? 'That player'} hasn't founded a syndicate`)
-            .setDescription((own ? 'Found one with ⚙️ below — it\'s free. ' : '') + 'Sponsoring a challenge from the 🛒 shop founds one too.\n\n' + HELP)
+            .setTitle(own ? "📢 You haven't started a syndicate yet" : `📢 ${user?.name ?? 'That player'} hasn't started a syndicate`)
+            .setDescription((own ? 'Start one with ⚙️ below — it\'s free. ' : '') + 'Sponsoring a challenge from the 🛒 shop starts one too.\n\n' + HELP)
             .setColor(COLOR);
         return { embeds: [embed], components: [navSelect(db, member_id, page), buttonRow(member_id)] };
     }
@@ -238,7 +204,6 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
     const ranked = rankedSyndicates(db);
     const rank = ranked.findIndex(s => s.member == member_id) + 1;
     const holdings = holdingsOf(db, member_id);
-    const racers = racersOf(db, member_id);
     const now = Date.now();
     const earned = holdings.reduce((a, h) => a + h.earned, 0);
     const earned30 = (ledgerByMember(db)[member_id]?.entries ?? []).filter(e => e.date > now - DAY30).reduce((a, e) => a + e.amount, 0);
@@ -247,21 +212,19 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
         .setTitle(`${syndicate.emoji || '📢'} ${syndicate.name}`)
         .setDescription([
             syndicate.motto ? `*${escapeMarkdown(syndicate.motto)}*` : null,
-            `-# Run by <@${member_id}>${syndicate.founded ? ` · founded <t:${Math.round(syndicate.founded / 1000)}:D>` : ''}${rank ? ` · #${rank} of ${ranked.length} by rent` : ''}`,
+            `-# Run by <@${member_id}>${syndicate.founded ? ` · started <t:${Math.round(syndicate.founded / 1000)}:D>` : ''}${rank ? ` · #${rank} of ${ranked.length} by earnings` : ''}`,
         ].filter(Boolean).join('\n'))
         .setColor(COLOR)
         .addFields(
             {
-                name: 'Rent earned',
-                value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days` +
-                    (ledgerIndex(db).legacyByMember[member_id] ? `\n-# Before rent: ${tg(ledgerIndex(db).legacyByMember[member_id])} minted by the old payouts, Feb 2023 – Sep 2026` : ''),
+                name: 'Earnings',
+                value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days`,
                 inline: false,
             },
-            { name: 'Sponsorships', value: holdings.length ? `**${holdings.length}** setups · lead sponsor on **${holdings.filter(h => h.lead).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} put in` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
-        )
-        .setFooter({ text: 'Rent is counted from 27 Sep 2026, when sponsors started being paid in rent. Before that, sponsors were paid in new truguts.' });
+            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · lead sponsor on **${holdings.filter(h => h.lead).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
+        );
 
-    return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), racerSelect(db, member_id, racers), buttonRow(member_id)] };
+    return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), buttonRow(member_id)] };
 }
 
 function setupView(db, id) {
@@ -274,8 +237,7 @@ function setupView(db, id) {
     const lead = leadSponsor(db, deed);
     const setup = getSponsors({ track: deed.track, racer: deed.racer, conditions: deed.conditions }, db);
     const now = Date.now();
-    const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id && e.kind != 'legacy');
-    const legacy = ledgerIndex(db).legacyByDeed[id] ?? 0;
+    const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id);
     const runs30 = Object.values(db.ch.times ?? {}).filter(t => t.date > now - DAY30 && t.track == deed.track && t.racer == deed.racer && t.conditions && ['laps', 'nu', 'mirror', 'skips', 'backwards'].every(k => (t.conditions[k] ?? false) == (deed.conditions?.[k] ?? false)));
 
     const sponsorLines = stakes
@@ -287,39 +249,17 @@ function setupView(db, id) {
         .setColor(COLOR)
         .addFields(
             { name: 'Sponsors', value: sponsorLines.join('\n').slice(0, 1024) || 'None', inline: false },
-            { name: 'Rent', value: `${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here · none on the daily or below level 5 · ${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} paid in all` +
-                (legacy ? `
--# Before rent: ${tg(legacy)} minted by the old payouts` : ''), inline: false },
+            { name: 'Earnings', value: `${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} in all · ${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here, none on the daily or below level 5`, inline: false },
             { name: 'Sponsor time', value: setup.sponsor?.time ? `\`${time_fix(setup.sponsor.time)}\` by ${escapeMarkdown(setup.sponsor.name ?? '')}` : 'None yet: a sponsor has to race it', inline: true },
-            { name: 'Last 30 days', value: `${plural(runs30.length, 'run')} · ${tg(entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + Number(e.amount), 0))} rent`, inline: true },
+            { name: 'Last 30 days', value: `${plural(runs30.length, 'run')} · ${tg(entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + Number(e.amount), 0))} earned`, inline: true },
         );
-    return { embeds: [embed] };
-}
-
-// what one racer's runs have paid one syndicate, and where
-function racerView(db, member_id, racer_id) {
-    const r = racersOf(db, member_id).find(x => x.racer == String(racer_id));
-    const syndicate = syndicateOf(db, member_id);
-    const name = escapeMarkdown(ownerOf(db, racer_id)?.name ?? 'Unknown racer');
-    if (!r) {
-        return { embeds: [errorEmbed('Nothing yet', `${name} hasn't paid ${syndicate.name} any rent.`)] };
-    }
-    const now = Date.now();
-    const paid30 = (ledgerByMember(db)[member_id]?.entries ?? []).filter(e => e.racer == r.racer && e.date > now - DAY30).reduce((a, e) => a + e.amount, 0);
-    const lines = Object.entries(r.deeds).sort((a, b) => b[1] - a[1]).slice(0, 10)
-        .map(([id, v]) => `• ${db.ch.deeds?.[id] ? setupName(db.ch.deeds[id]) : 'A setup no longer sponsored'} — ${tg(v)}`);
-    const embed = new EmbedBuilder()
-        .setTitle(`${name} → ${syndicate.emoji} ${syndicate.name}`.slice(0, 256))
-        .setDescription(`<@${r.racer}>'s runs have paid **${tg(r.paid)}** to this syndicate over ${plural(r.runs, 'payout')} · ${tg(paid30)} in the last 30 days`)
-        .setColor(COLOR)
-        .addFields({ name: Object.keys(r.deeds).length > 10 ? 'Top 10 setups' : 'Setups', value: lines.join('\n').slice(0, 1024) || 'None', inline: false });
     return { embeds: [embed] };
 }
 
 function foundModal(syndicate) {
     return new ModalBuilder()
         .setCustomId('syndicate_save')
-        .setTitle(syndicate?.name ? 'Your syndicate' : 'Found a syndicate')
+        .setTitle(syndicate?.name ? 'Your syndicate' : 'Start a syndicate')
         .addComponents(
             new ActionRowBuilder().addComponents(prefill(new TextInputBuilder().setCustomId('name').setLabel('Name').setStyle(TextInputStyle.Short).setMinLength(2).setMaxLength(32).setRequired(true), syndicate?.name)),
             new ActionRowBuilder().addComponents(prefill(new TextInputBuilder().setCustomId('emoji').setLabel('Emoji').setStyle(TextInputStyle.Short).setMaxLength(64).setRequired(false).setPlaceholder('📢'), syndicate?.emoji)),
@@ -328,7 +268,7 @@ function foundModal(syndicate) {
 }
 
 // Prefill only what's there: a prefilled value is checked against the field's min length, so an
-// empty name (min 2) would fail the whole modal for a player founding their first syndicate.
+// empty name (min 2) would fail the whole modal for a player starting their first syndicate.
 function prefill(input, value) {
     return value ? input.setValue(String(value)) : input;
 }
@@ -395,10 +335,6 @@ module.exports = {
             return interaction.reply({ ...setupView(db, interaction.values[0]), ephemeral: true });
         }
 
-        if (action == 'racer' && interaction.isStringSelectMenu()) {
-            return interaction.reply({ ...racerView(db, args[1], interaction.values[0]), ephemeral: true });
-        }
-
         if (action == 'manage') {
             const owner = args[1] || member_id;
             if (owner == member_id) {
@@ -407,7 +343,7 @@ module.exports = {
             const syndicate = syndicateOf(db, owner);
             const isMod = interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages);
             const row = new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId(`syndicate_manage_${member_id}`).setLabel(user_profile?.syndicate?.name ? 'Manage mine' : 'Found mine').setEmoji('⚙️').setStyle(ButtonStyle.Primary),
+                new ButtonBuilder().setCustomId(`syndicate_manage_${member_id}`).setLabel(user_profile?.syndicate?.name ? 'Manage mine' : 'Start mine').setEmoji('⚙️').setStyle(ButtonStyle.Primary),
                 ...(isMod && syndicate.founded ? [new ButtonBuilder().setCustomId(`syndicate_reset_${owner}`).setLabel('Reset name and motto').setStyle(ButtonStyle.Danger)] : []),
             );
             return interaction.reply({
@@ -459,7 +395,7 @@ module.exports = {
             const key = get_user_key_by_discord_id(db, args[1]);
             const syndicate = db.user?.[key]?.random?.syndicate;
             if (!syndicate?.name) {
-                return interaction.reply({ embeds: [errorEmbed('Nothing to reset', "That player hasn't founded a syndicate.")], ephemeral: true });
+                return interaction.reply({ embeds: [errorEmbed('Nothing to reset', "That player hasn't started a syndicate.")], ephemeral: true });
             }
             const name = defaultSyndicateName(db.user[key].name, db, key);
             await database.ref(`users/${key}/random/syndicate`).update({ name, motto: '', renamed: null, reset_by: member_id, reset_at: Date.now() });

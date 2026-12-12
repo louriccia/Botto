@@ -740,8 +740,7 @@ because every sponsorship of a setup costs its circuit's price.
   0 deploy.
 - **Legacy payouts:** what challenge sponsorships paid before stage 0 (Feb 2023 – Sep 2026) is on
   the ledger too, as kind `legacy`: 762 challenges, 📀12.70B. Those truguts were minted on top of
-  winnings, so they never count as rent, in rankings or in the racers list; `/syndicates` shows them
-  on their own line, "Before rent". A challenge's `sponsor_earnings` mixed setup sponsors with the
+  winnings, but `/syndicates` counts them in a syndicate's earnings like any other payout. A challenge's `sponsor_earnings` mixed setup sponsors with the
   racers' player sponsors (📀509.9B, left out); its sponsors list, set at the roll, tells them apart.
   Where one member was both, the payout is split by the old formulas (setup `take` × revenue against
   the player sponsorship's take% × that racer's revenue), which took 📀5.29B off 277 payouts. A
@@ -749,14 +748,14 @@ because every sponsorship of a setup costs its circuit's price.
   matches on everything the bribe didn't change; 46 with no single match count toward the syndicate
   but sit on no setup. Member ids that lost digits are repaired from the sponsor's account.
 - **`/syndicates [name]`** — one view; `name` autocompletes, and empty shows your own. A card with
-  the syndicate's rent earned (in all and the last 30 days), its rank, its sponsorships, lead
-  positions and what it's put in. Under it:
-  1. every syndicate, ranked by rent earned, paginated past 25 — picking one opens it;
-  2. its top 25 sponsored challenges by rent — each opens that sponsorship's page: its sponsors and
-     shares, the rent, its sponsor time, and its last 30 days;
-  3. its top 25 racers by the rent their runs have paid it — each shows what they paid, and where;
-  4. ⚙️ and ❔. ⚙️ is the owner's name (unique, 2–32 characters, renamed at most once a week),
-     emoji and motto; emoji and motto change any time. Founding is free and doesn't need a
+  the syndicate's earnings (in all and the last 30 days, rent, rerolls and legacy alike), its rank,
+  when it started, its sponsored challenges, lead positions and what it's invested. Under it:
+  1. every syndicate, ranked by earnings, paginated past 25 — picking one opens it;
+  2. its top 25 sponsored challenges by earnings, each by its sponsor's title or else the generated
+     challenge name — each opens that sponsorship's page: its sponsors and shares, its earnings, its
+     sponsor time, and its last 30 days;
+  3. ⚙️ and ❔. ⚙️ is the owner's name (unique, 2–32 characters, renamed at most once a week),
+     emoji and motto; emoji and motto change any time. Starting one is free and doesn't need a
      sponsorship. On someone else's syndicate it offers a moderator the reset (default name, motto
      cleared). ❔ is the explainer, written for how sponsoring works today.
 
