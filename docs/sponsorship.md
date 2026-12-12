@@ -8,8 +8,8 @@ were built to pay sponsors truguts that nobody paid in. This replaces them with 
 that invest in **deeds** to exact challenge setups and sign **racers** to contracts, where every
 trugut a sponsor earns is one somebody else spent.
 
-**Status: stage 0 shipped 2026-09-27 (PR #45); stage 1 is on `challenge/sponsor-stage1`.** Everything
-past stage 1 (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
+**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 is on `challenge/syndicates`.**
+Everything past stage 2 (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
 called out where they appear.
 
 ---
@@ -184,7 +184,7 @@ works any time.
 
 - **The 📜 Sponsor button** shows on a challenge card once you've submitted a time on it, for your
   own syndicate and for every syndicate you're signed to, and on the deed's page in
-  `/syndicate lookup` for any deed your racers have raced.
+  `/syndicates name:` for any deed your racers have raced.
 - **Only times submitted after investing launches count.** Otherwise veterans would open with
   access to thousands of deeds on day one.
 - **Signing racers widens a syndicate's reach.** Every deed a signed racer races during their
@@ -319,13 +319,13 @@ free.
 
 - **Separate from its founder's racer**, one per player. Its roster is its founder plus everyone
   under contract. It can't sign its own founder.
-- **Founding:** free, from `/syndicate` or the first time you invest. Name (≤32 characters, unique),
+- **Founding:** free, from ⚙️ in `/syndicates` or the first time you invest. Name (≤32 characters, unique),
   emoji, motto (≤100). Stored at `users/{key}/random/syndicate`.
 - **Wallet:** spends and earns from its founder's trugut balance.
 - **Ledger:** every deed and contract, with lifetime invested and earned and 30-day earnings,
   appended to `challenge/deeds/{id}/ledger` and `challenge/contracts/{id}/ledger`.
-- **`/syndicate`:** holdings and shares, where it controls and where it's Ace, Garages, top
-  earners, the roster, recent outbids. **`/syndicate lookup`:** anyone else's.
+- **`/syndicates`:** holdings and shares, where it controls and where it's Ace, Garages, top
+  earners, the roster, recent outbids. **`/syndicates name:`:** anyone else's.
 - **Leaderboards:** by 30-day rent, and a team leaderboard by the racer XP its roster earns each
   month.
 - **On challenge cards:** `📢 {emoji} {Syndicate} · rent 12%`.
@@ -568,7 +568,7 @@ when it becomes relevant.
 
 ### 11.2 The five lines
 
-The whole system, for `/syndicate help` and the first-time popup. A player who can repeat these
+The whole system, for the ❔ in `/syndicates` and the first-time popup. A player who can repeat these
 back can play; everything else is detail they meet as it comes up.
 
 > 1. Race a challenge, and you can sponsor it.
@@ -610,7 +610,7 @@ When an amount would make you lead sponsor, it says what that does: *"You'd beco
 Rent here drops to 10% (your Garage: 0 of 40)."* That surfaces the cost of taking control (§6.5)
 exactly when it matters, with no explanation needed.
 
-**The challenge's page** in `/syndicate lookup`: its sponsors and shares, the lead sponsor and their
+**The challenge's page** in `/syndicates name:`: its sponsors and shares, the lead sponsor and their
 Garage, the Ace and their time, and 30 days of runs and rent.
 
 **Contract offer:**
@@ -631,14 +631,14 @@ The scouting report (§9.8) sits under it for the syndicate's side.
   other variants drops to 17.1%."*
 - *"Hutt & Sons took Ace on … — Kiro, 1:02.345, 0.4s faster than you."*
 
-**`/syndicate`** always shows what you owe and to whom, if anything.
+**`/syndicates`** always shows what you owe and to whom, if anything.
 
 ### 11.4 Features appear when they're relevant
 
 - **Most racers** only ever see the rent line, the Ace time and their receipt. That's enough to
   play.
 - **Sponsoring** appears once you've raced a challenge — the 📜 Sponsor button — and the rest of
-  `/syndicate` once you've founded one.
+  `/syndicates` once you've founded one.
 - **Contracts** appear at level 5.
 - **Rare rules explain themselves where they apply.** The conflict-of-interest rule is one line on
   the screen it affects: *"Your times count for Hutt & Sons here while your contract runs."*
@@ -649,7 +649,7 @@ The scouting report (§9.8) sits under it for the syndicate's side.
   time, not once.
 - **"My rent went down and I didn't do anything."** Someone took lead on one of your variants; the
   alert says so, with the new rate.
-- **Payback from several contracts** — always visible in `/syndicate`, with who it's owed to.
+- **Payback from several contracts** — always visible in `/syndicates`, with who it's owed to.
 
 ---
 
@@ -702,7 +702,7 @@ the daily or below level 5, no *Sorry About the Mess* doubling, and reroll costs
 paid to each sponsor. Rent is saved per submission for receipts. Also fixes the impossible-time
 check in `submit.js` (§10).
 
-### Stage 1 — Data and audit · **on `challenge/sponsor-stage1`**
+### Stage 1 — Data and audit · **shipped 2026-09-27 (PR #46)**
 - **Sponsor time from real runs.** The card's sponsor line is rebuilt from the setup as it stands,
   so a bribe that moves a challenge off a sponsored setup clears the old title and time. The sponsor
   time is the fastest time any of the setup's sponsors has submitted on it — no proof link, and no
@@ -713,14 +713,57 @@ check in `submit.js` (§10).
 - **`deedId(challenge)`**, the key the new design uses.
 - **`scripts/sponsorAudit.js`** — the audit, read-only and kept runnable. `--since=<date>` checks that
   every sponsor payout since then equals the rent racers were charged.
-- **`scripts/sponsorMigrationDryRun.js`** — what stage 3's migration would write: 281 setups, 11
+- **`scripts/sponsorMigrate.js`** (then a dry run only) — what the migration would write: 281 setups, 11
   syndicates, 16 even splits, 193 titles carried over, nothing left unplaced.
 - **`scripts/refundPlayerSponsorships.js`** — the refund (§9.11): 72 records, 📀14.25M to 12 buyers.
   A dry run by default; `--apply` pays, archiving each record first so a crash can't pay twice.
-- The `challenge/deeds/{id}` store waits for stage 3, which is the first thing to write to it.
+- The old player sponsorships were refunded the same day: 📀14,250,000 to 12 buyers, every balance
+  checked against a snapshot, all 72 records archived.
 
-### Stage 2 — Syndicates
-Founding, the ledger and `/syndicate`, on migrated data. No change to how money moves.
+### Stage 2 — Syndicates · **on `challenge/syndicates`**
+Syndicates exist and can be seen; nothing about how money moves changes. Rent still splits by
+sponsorship count, as stage 0 set it up — which within one setup is the same as splitting by stake,
+because every sponsorship of a setup costs its circuit's price.
+
+- **Migration** (`scripts/sponsorMigrate.js --apply`): every sponsorship becomes a stake of its
+  circuit price at `challenge/deeds/{deedId}`, and every sponsor gets a syndicate. It's safe to run
+  again: stakes are recomputed from the sponsorship records each time. Some Discord ids have several
+  user records; the syndicate goes on the first, the one the bot uses. **Run it after the deploy**
+  (or again after it): the backfill adds whatever rent and reroll payouts the live ledger doesn't
+  already hold, so payouts made between a run and the deploy are picked up, and none count twice.
+- **A stake is recorded when a sponsorship is bought,** and buying one founds a syndicate if the
+  player doesn't have one. The *Sponsor Challenge* shop item keeps selling until stage 3 turns it into
+  Grand Opening.
+- **The ledger** (`challenge/ledger`): every rent and reroll payout from now on, by setup and
+  syndicate, and the racer who paid it. Payouts since the stage 0 deploy are backfilled, rent split
+  between a challenge's racers by the rent each was charged. A syndicate's rent starts at the stage
+  0 deploy.
+- **Legacy payouts:** what challenge sponsorships paid before stage 0 (Feb 2023 – Sep 2026) is on
+  the ledger too, as kind `legacy`: 762 challenges, 📀12.70B. Those truguts were minted on top of
+  winnings, but `/syndicates` counts them in a syndicate's earnings like any other payout. A challenge's `sponsor_earnings` mixed setup sponsors with the
+  racers' player sponsors (📀509.9B, left out); its sponsors list, set at the roll, tells them apart.
+  Where one member was both, the payout is split by the old formulas (setup `take` × revenue against
+  the player sponsorship's take% × that racer's revenue), which took 📀5.29B off 277 payouts. A
+  bribed challenge kept its rolled setup's sponsors, so its payout goes on the setup they held that
+  matches on everything the bribe didn't change; 46 with no single match count toward the syndicate
+  but sit on no setup. Member ids that lost digits are repaired from the sponsor's account.
+- **`/syndicates [name]`** — one view; `name` autocompletes, and empty shows your own. A card with
+  the syndicate's earnings (in all and the last 30 days, rent, rerolls and legacy alike), its rank,
+  when it started, its sponsored challenges, lead positions and what it's invested. Under it:
+  1. every syndicate, ranked by earnings, paginated past 25 — picking one opens it;
+  2. its top 25 sponsored challenges by earnings, each by its sponsor's title or else the generated
+     challenge name — each opens that sponsorship's page: its sponsors and shares, its earnings, its
+     sponsor time, and its last 30 days;
+  3. ⚙️ and ❔. ⚙️ is the owner's name (unique, 2–32 characters, renamed at most once a week),
+     emoji and motto; emoji and motto change any time. Starting one is free and doesn't need a
+     sponsorship. On someone else's syndicate it offers a moderator the reset (default name, motto
+     cleared). ❔ is the explainer, written for how sponsoring works today.
+
+  Whoever ran the command browses in place; anyone else clicking gets their own ephemeral copy.
+- **Default names:** "{player}'s Syndicate", or the player's name alone where that runs past 32
+  characters.
+- **The card** reads `Sponsored by 📢 **Hutt & Sons** · rent 10%` (with `+N` for co-sponsors and
+  "no rent on the daily" on the daily), then what each syndicate earned once it's paid out.
 
 ### Stage 3 — Investing
 The race-to-invest rule and the 📜 Sponsor button, stakes and control, the Ace and its sponsor time,
@@ -788,10 +831,32 @@ investing for the Team rate, the Training Program, reach and the Ace.
 
 ## 16. Future: Wald Street listing
 
-Parked, not planned. A syndicate could list on the Wald Street Exchange, anchored on its rent and
-paying dividends from it. It needs its own treasury (shareholders would own part of it) and an
-anchor alts can't inflate — rent from racers outside its roster only. Design it once the rest has
-real history to price from.
+Parked, not planned — it comes after stage 5 and needs real rent history to price from. Sketched here
+so the earlier stages don't close it off.
+
+- **A syndicate is a royalty business.** Its value is its future rent — base rent, Ace cuts, Garage
+  rates — and its contracts' takes. Investments are sunk and can't be sold, so they have no value
+  beyond what they'll earn. A share of a syndicate is a share of its future rent.
+- **It needs its own treasury first.** A listed syndicate can't spend from its founder's balance: the
+  founder would pay all of every investment and keep only part of the income. On listing, rent and
+  contract takes go into the treasury, investments and contract fees come out of it, and the founder
+  takes money out only as dividends on their own shares.
+- **Listing.** Open to syndicates with a track record (e.g. 60 days and meaningful 30-day rent). The
+  founder picks a ticker and sells up to 49%; buyers pay into the **treasury**, not the founder, so a
+  listing raises money to grow. Keeping 51% means nobody takes a syndicate over through its stock.
+- **Price, on the existing `stockTick` engine.** The anchor is `(treasury + 90 days of trailing
+  rent) ÷ shares` instead of a fixed one; the trend follows this week's rent against last week's;
+  news comes from `news.js`, driven by what the syndicate actually did — a Full Garage completed, a
+  rival taking lead on three variants, a star signed — and player trades push the price as today.
+- **Dividends** at the 6pm tick: a declared share of the treasury's rent, split by shares held.
+- **Manipulation guard:** no single racer counts for more than about 5% of the rent the anchor uses,
+  so alts racing a syndicate's own deeds can't pump it. Founders already can't trade their own ticker.
+- **Delisting:** a syndicate whose rent dries up drifts to the minimum price; after enough days there
+  it's delisted, and shareholders get the treasury, split by shares.
+- **Nothing is minted:** the listing is buyers paying the treasury, dividends are rent passed on,
+  trades are transfers, and broker fees are destroyed as today.
+- **What it takes:** the treasury is the real work, and the exchange has to accept companies being
+  added and removed rather than a fixed 21. The anchor, trend, news and pressure reuse the engine.
 
 ---
 
@@ -824,7 +889,11 @@ real history to price from.
 - 10% base rent, and about 10% economy-wide is the intended bite.
 - On deeds a racer's own syndicate shares with their sponsor, the racer's times count for the
   sponsor; offers disclose the overlap. A syndicate can't sign its founder.
-- Old player sponsorships are refunded in full.
+- Old player sponsorships are refunded in full (done 2026-09-27).
+- The *Sponsor Challenge* shop item keeps selling through stage 2, each purchase recording a stake.
+- Syndicate earnings start at the stage 0 deploy; the old minted payouts stay out of them.
+- Default syndicate names are "{player}'s Syndicate"; names are unique, renamed at most weekly, and
+  moderators can reset one. Founding is free.
 - Times stay on the honor system; only the impossible-time check is enforced. The Ace and the
   sponsor time need no proof link.
 - Flat amounts stay flat: uncapped investment is how a setup's price scales.
