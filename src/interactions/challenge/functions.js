@@ -495,8 +495,20 @@ exports.sponsorRent = function ({ current_challenge, amount, member, user_profil
         return { total: 0, shares: [] }
     }
     const total = Math.round(amount * truguts.sponsor_rent * others_weight / total_weight)
-    return { total, shares: exports.splitByWeight(others, total) }
+    return { total, shares: exports.rentShares({ current_challenge, member, total, db, holders }) }
 }
+
+//Who a rent total went to: split across the setup's other sponsors by weight, each with its
+//percentage of the racer's winnings. Re-rendering a finished card recomputes it the same way.
+exports.rentShares = function ({ current_challenge, member, total, db, holders = null } = {}) {
+    holders = holders ?? exports.sponsorHolders({ current_challenge, db })
+    const total_weight = holders.reduce((sum, h) => sum + h.weight, 0)
+    const others = holders.filter(h => String(h.id) !== String(member))
+    return exports.splitByWeight(others, total).map(s => ({ ...s, pct: truguts.sponsor_rent * 100 * s.weight / total_weight }))
+}
+
+//a sponsor's cut as the card shows it: 10%, 5%, 3.3%
+exports.cutText = pct => `${Number(Number(pct).toFixed(1))}%`
 
 exports.getBounty = function (challenge, db) {
     if (!challenge.submissions) {
@@ -586,7 +598,11 @@ exports.generateChallengeDescription = function ({ current_challenge, db, user_p
         expiration = "Expires <t:" + Math.round((current_challenge.created + duration) / 1000) + ":R>"
     }
 
-    desc = [exports.getFeedbackTally(db, current_challenge), (!current_challenge.completed && !current_challenge.rerolled ? expiration : ''), (current_challenge.sponsors ? exports.getSponsorsString(current_challenge, db) : ''), (current_challenge.predictions && !current_challenge.completed ? exports.getPredictors(current_challenge) : "")].filter(d => ![null, undefined, ''].includes(d)).join(" | ")
+    desc = [exports.getFeedbackTally(db, current_challenge), (!current_challenge.completed && !current_challenge.rerolled ? expiration : ''), (current_challenge.predictions && !current_challenge.completed ? exports.getPredictors(current_challenge) : "")].filter(d => ![null, undefined, ''].includes(d)).join(" | ")
+    const sponsor_lines = exports.getSponsorsString(current_challenge, db)
+    if (sponsor_lines) {
+        desc += (desc ? "\n" : "") + sponsor_lines
+    }
 
     let formercotd = Object.values(db.ch.challenges).filter(challenge => challenge.created < current_challenge.created && challenge.type == 'cotd').map((c, i) => { return { index: i, ...c } }).filter(c => exports.matchingChallenge(c, current_challenge)) ?? null
     if (formercotd.length) {
@@ -656,19 +672,26 @@ exports.getPredictors = function (current_challenge) {
     return current_challenge.predictions ? "🔮 " + Object.values(current_challenge.predictions).map(p => p.name).join(", ") : ""
 }
 
-//The card's sponsor line: the lead sponsor's syndicate and the rent racers pay here, then, once
-//it's paid out, what each syndicate earned from this challenge
+//The card's sponsor lines: each syndicate that controls this setup and its cut of what racers win
+//here, lead sponsor first, then what it's earned from this challenge once paid out. The daily
+//pays no sponsors, so there they're struck through.
 exports.getSponsorsString = function (current_challenge, db) {
-    const sponsors = Object.keys(current_challenge.sponsors ?? {})
+    const sponsors = Object.entries(current_challenge.sponsors ?? {}).map(([id, s]) => ({ id: String(id), weight: Number(s?.take) || truguts.sponsor_cut }))
     if (!sponsors.length) {
         return ''
     }
-    const lead = exports.leadSponsor(db, current_challenge) ?? sponsors[0]
-    const label = id => { const s = exports.syndicateOf(db, id); return `${s.emoji} **${s.name}**` }
-    const rent = current_challenge.type == 'cotd' ? 'no rent on the daily' : `rent ${Math.round(truguts.sponsor_rent * 100)}%`
-    const paid = Object.entries(current_challenge.sponsor_earnings ?? {}).filter(([, v]) => Number(v) > 0)
-    return `Sponsored by ${label(lead)}${sponsors.length > 1 ? ` +${sponsors.length - 1}` : ''} · ${rent}` +
-        (paid.length ? ` · ${paid.map(([id, v]) => `${exports.syndicateOf(db, id).name} \`+📀${big_number(v)}\``).join(', ')}` : '')
+    const lead = String(exports.leadSponsor(db, current_challenge) ?? sponsors[0].id)
+    const total_weight = sponsors.reduce((sum, s) => sum + s.weight, 0)
+    const daily = current_challenge.type == 'cotd'
+    return sponsors
+        .sort((a, b) => (b.id == lead) - (a.id == lead) || b.weight - a.weight)
+        .map(s => {
+            const syn = exports.syndicateOf(db, s.id)
+            const line = `Controlled by ${syn.emoji} **${syn.name}** (${exports.cutText(truguts.sponsor_rent * 100 * s.weight / total_weight)})`
+            const paid = Number(current_challenge.sponsor_earnings?.[s.id]) || 0
+            return (daily ? `~~${line}~~` : line) + (paid > 0 ? ` \`+📀${big_number(paid)}\`` : '')
+        })
+        .join('\n')
 }
 
 exports.predictionScore = function (predicted_time, actual_time) {
@@ -821,6 +844,17 @@ exports.bountyAchievement = function (db, member) {
     return count
 }
 
+//The sponsor time is the sponsor's own run, so the board marks that run with 📢 rather than
+//listing the time twice. Only the first matching row is marked.
+exports.sponsorMark = function (current_challenge, run, marked) {
+    const sponsor = current_challenge.sponsor
+    if (marked.done || !sponsor?.time || String(run.user) != String(sponsor.member) || Number(run.time) != Number(sponsor.time)) {
+        return ''
+    }
+    marked.done = true
+    return ' 📢'
+}
+
 exports.generateLeaderboard = function ({ best, member, current_challenge, db, user_profile } = {}) {
     const leader = exports.leaderTime(best)
     const gap = (time) => exports.timeGap({ time, leader, show: exports.showsSetting(user_profile, 'timediff') })
@@ -830,6 +864,7 @@ exports.generateLeaderboard = function ({ best, member, current_challenge, db, u
     let pos = ["<:P1:671601240228233216> ", "<:P2:671601321257992204> ", "<:P3:671601364794605570> ", "4th ", "5th ", "6th ", "7th ", "8th ", "9th ", "10th "]
     let leaderboard = []
     let already = []
+    const marked = { done: false }
 
     function getUserName(id) {
         let user = Object.values(db.user).find(u => u.discordID == id)
@@ -842,7 +877,7 @@ exports.generateLeaderboard = function ({ best, member, current_challenge, db, u
         if (!already.includes(run.user) || (run.user == member && current_challenge.type == 'private') || run.date == current_challenge.created) {
             let bold = (run.user == member && current_challenge.type == 'private') || run.date == current_challenge.created
             let name = bold ? `<@${run.user}>` : ` ${getUserName(run?.user)}`
-            let time = run.proof ? `[${time_fix(run.time)}](<${run.proof}>)` : time_fix(run.time)
+            let time = (run.proof ? `[${time_fix(run.time)}](<${run.proof}>)` : time_fix(run.time)) + exports.sponsorMark(current_challenge, run, marked)
             let platform = console_emojis[run.platform] ? ` ${console_emojis[run.platform]}` : ''
             let notes = run.notes ?? ""
             let record = run.date == current_challenge.created ? " <a:newrecord:672640831882133524>" : ""
@@ -873,8 +908,8 @@ exports.generateLeaderboard = function ({ best, member, current_challenge, db, u
         })
     }
 
-    //sponsor time
-    if (current_challenge.sponsor?.time) {
+    //the sponsor time, only when the sponsor's run isn't on the board to carry the 📢
+    if (current_challenge.sponsor?.time && !marked.done) {
         leaderboard.push({
             time: current_challenge.sponsor.time,
             string: `📢 ${current_challenge.sponsor.name} ${time_fix(current_challenge.sponsor.time)}`
@@ -1393,7 +1428,13 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
     const rent = settle
         ? exports.sponsorRent({ current_challenge, amount: kept, member, user_profile, db })
         : { total: Number(current_challenge.earnings?.[member]?.rent) || 0, shares: [] }
-    const rent_line = rent.total ? `\`-📀${number_with_commas(rent.total)}\` 📢 Sponsor Rent\n` : ''
+    //one line per syndicate the rent went to
+    const rent_shares = rent.shares.length ? rent.shares : (rent.total ? exports.rentShares({ current_challenge, member, total: rent.total, db }) : [])
+    const rent_line = rent.total
+        ? (rent_shares.length
+            ? rent_shares.map(s => { const syn = exports.syndicateOf(db, s.id); return `\`-📀${number_with_commas(s.amount)}\` ${syn.emoji} ${syn.name} (${exports.cutText(s.pct)})\n` }).join('')
+            : `\`-📀${number_with_commas(rent.total)}\` 📢 Sponsors\n`)
+        : ''
     const line = "▬▬▬▬▬▬▬▬▬▬▬"
     if (multipliers || sabotage || rent_line) {
         earnings += `${line}\n**\`📀${number_with_commas(earnings_subtotal)}\` Sub-Total**\n${multipliers}${sabotage}${rent_line}${line}\n**\`📀${number_with_commas(kept - rent.total)}\` Total**`
@@ -1790,6 +1831,7 @@ exports.challengeLeaderboardV2 = function ({ current_challenge, best, member, db
     //player runs (time before name)
     let pos = ["<:P1:671601240228233216> ", "<:P2:671601321257992204> ", "<:P3:671601364794605570> ", "4th ", "5th ", "6th ", "7th ", "8th ", "9th ", "10th "]
     let already = []
+    const marked = { done: false }
     function getUserName(id) {
         let user = Object.values(db.user).find(u => u.discordID == id)
         return user?.random?.name ?? user?.name ?? 'no name'
@@ -1798,7 +1840,7 @@ exports.challengeLeaderboardV2 = function ({ current_challenge, best, member, db
         if (pos.length && (!already.includes(run.user) || (run.user == member && current_challenge.type == 'private') || run.date == current_challenge.created)) {
             let bold = (run.user == member && current_challenge.type == 'private') || run.date == current_challenge.created
             let name = bold ? `<@${run.user}>` : `${getUserName(run?.user)}`
-            let time = run.proof ? `[${t(run.time)}](<${run.proof}>)` : t(run.time)
+            let time = (run.proof ? `[${t(run.time)}](<${run.proof}>)` : t(run.time)) + exports.sponsorMark(current_challenge, run, marked)
             let platform = console_emojis[run.platform] ? `${console_emojis[run.platform]}` : ''
             let notes = run.notes ?? ""
             let record = run.date == current_challenge.created ? "<a:newrecord:672640831882133524>" : ""
@@ -1832,8 +1874,8 @@ exports.challengeLeaderboardV2 = function ({ current_challenge, best, member, db
         })
     }
 
-    //sponsor time
-    if (current_challenge.sponsor?.time) {
+    //the sponsor time, only when the sponsor's run isn't on the board to carry the 📢
+    if (current_challenge.sponsor?.time && !marked.done) {
         rows.push({
             time: current_challenge.sponsor.time,
             string: `-# 📢 ${st(current_challenge.sponsor.time)} ${current_challenge.sponsor.name}`
