@@ -728,7 +728,9 @@ because every sponsorship of a setup costs its circuit's price.
 - **Migration** (`scripts/sponsorMigrate.js --apply`): every sponsorship becomes a stake of its
   circuit price at `challenge/deeds/{deedId}`, and every sponsor gets a syndicate. It's safe to run
   again: stakes are recomputed from the sponsorship records each time. Some Discord ids have several
-  user records; the syndicate goes on the first, the one the bot uses.
+  user records; the syndicate goes on the first, the one the bot uses. **Run it after the deploy**
+  (or again after it): the backfill adds whatever rent and reroll payouts the live ledger doesn't
+  already hold, so payouts made between a run and the deploy are picked up, and none count twice.
 - **A stake is recorded when a sponsorship is bought,** and buying one founds a syndicate if the
   player doesn't have one. The *Sponsor Challenge* shop item keeps selling until stage 3 turns it into
   Grand Opening.

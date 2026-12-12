@@ -25,7 +25,7 @@ const { levels } = require('../../data/challenge/level.js')
 const { raritysymbols } = require('../../data/challenge/rarity.js')
 const { emojimap, goal_symbols, level_symbols, console_emojis, bar_segments } = require('../../data/discord/emoji.js')
 const { postMessage } = require('../../discord.js')
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, MessageFlags } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, SeparatorBuilder, MessageFlags, escapeMarkdown } = require('discord.js');
 const moment = require('moment');
 require('moment-timezone')
 const { achievement_data } = require('../../data/challenge/achievement.js')
@@ -313,11 +313,12 @@ exports.syndicateNameTaken = function (db, name, except_user_key = null) {
 }
 
 //The syndicate a member sponsors through, for display: their own if they've founded one, and
-//otherwise their name, so a sponsorship made before syndicates existed still reads right
+//otherwise their name, so a sponsorship made before syndicates existed still reads right. The name
+//is escaped: it's printed in bold on cards, and a player's * _ ` or || would break the line.
 exports.syndicateOf = function (db, member_id) {
     const u = Object.values(db.user ?? {}).find(u => u?.discordID == member_id)
     const s = u?.random?.syndicate
-    return s?.name ? { name: s.name, emoji: s.emoji || '📢', founded: true } : { name: u?.name ?? 'Unknown sponsor', emoji: '📢', founded: false }
+    return s?.name ? { name: escapeMarkdown(s.name), emoji: s.emoji || '📢', founded: true } : { name: escapeMarkdown(u?.name ?? 'Unknown sponsor'), emoji: '📢', founded: false }
 }
 
 //Sponsoring founds a syndicate if the player doesn't have one yet
@@ -343,18 +344,46 @@ exports.addStake = function ({ database, setup, member_id, amount }) {
     })
 }
 
-//The lead sponsor: whoever has put the most into the setup; a tie goes to the faster time on it
+//Each member's best time on each setup, keyed deedId -> member -> time. Built once per version of
+//the times table: the listener swaps in a new object on every change, so the cache follows it.
+const bestTimesCache = new WeakMap()
+exports.bestTimesByDeed = function (times) {
+    if (!times || typeof times !== 'object') {
+        return {}
+    }
+    let index = bestTimesCache.get(times)
+    if (!index) {
+        index = {}
+        Object.values(times).forEach(t => {
+            const id = t?.conditions ? exports.deedId(t) : null
+            const time = Number(t?.time)
+            if (!id || t.user == null || !(time > 0)) {
+                return
+            }
+            const best = index[id] = index[id] ?? {}
+            const user = String(t.user)
+            if (!(best[user] <= time)) {
+                best[user] = time
+            }
+        })
+        bestTimesCache.set(times, index)
+    }
+    return index
+}
+
+//The lead sponsor: whoever has put the most into the setup; a tie goes to the faster time on it.
+//Every sponsorship of a setup costs the same, so co-sponsors are nearly always tied.
 exports.leadSponsor = function (db, setup) {
-    const stakes = db.ch.deeds?.[exports.deedId(setup)]?.stakes ?? {}
+    const id = exports.deedId(setup)
+    const stakes = db.ch.deeds?.[id]?.stakes ?? {}
     const most = Math.max(0, ...Object.values(stakes).map(Number))
     const tied = Object.keys(stakes).filter(m => Number(stakes[m]) == most && most > 0)
     if (tied.length < 2) {
         return tied[0] ?? null
     }
-    const fastest = Object.values(db.ch.times ?? {})
-        .filter(t => tied.includes(String(t.user)) && exports.matchingChallenge(t, setup))
-        .sort((a, b) => Number(a.time) - Number(b.time))[0]
-    return fastest ? String(fastest.user) : tied[0]
+    const best = exports.bestTimesByDeed(db.ch.times)[id] ?? {}
+    const fastest = tied.filter(m => best[m] > 0).sort((a, b) => best[a] - best[b])[0]
+    return fastest ?? tied[0]
 }
 
 //A sponsor payout, on the ledger: what each syndicate earned from which setup and when

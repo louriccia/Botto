@@ -5,11 +5,15 @@
 // sponsored several times by one person becomes a larger stake. Sponsors are identified by member
 // id, never by the name stored on the record, which is often stale. Every sponsor without a
 // syndicate gets one, named "{player}'s Syndicate" until they rename it. Sponsor payouts made
-// between the stage 0 deploy and the ledger going live are backfilled onto the ledger.
+// between the stage 0 deploy and the ledger going live -- rent and reroll costs -- are backfilled
+// onto the ledger.
+//
+// Run it with --apply AFTER the deploy (or run it again after): any payout the bot made without
+// writing the ledger is backfilled, and only the part the ledger doesn't already hold.
 //
 // It's safe to run again: stakes are recomputed from the sponsorship records every time (the bot
 // adds a stake whenever a sponsorship is bought, so the two agree), existing syndicates are never
-// renamed, and a challenge already on the ledger is never backfilled twice.
+// renamed, and backfill entries are recomputed against the live ledger, so nothing counts twice.
 //
 // Usage:
 //   node scripts/sponsorMigrate.js                 # dry run: report what it would write
@@ -87,14 +91,42 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
         founding.push({ member, key, syndicate: { name: candidate, emoji: '📢', motto: '', founded: Date.now() } });
     });
 
-    // ---- ledger backfill: stage 0 payouts made before the ledger existed
-    const onLedger = new Set(Object.values(ledger).map(e => e?.challenge).filter(Boolean));
+    // ---- ledger backfill: stage 0 payouts the bot paid but never put on the ledger
+    // A challenge records what it paid each sponsor -- rent in sponsor_earnings, reroll costs in
+    // sponsors[member].earnings. Whatever of that the live ledger doesn't already account for is
+    // backfilled, per challenge, per kind, per member. That covers payouts from before the ledger
+    // existed and any made between this script running and the deploy, so running it again after
+    // the deploy closes the gap. Backfill entries are recomputed (and overwritten) every run.
+    const liveShares = {}; // `${challenge}|${kind}` -> member -> amount, from entries the bot wrote
+    let liveEntries = 0;
+    Object.entries(ledger).forEach(([key, e]) => {
+        if (!e?.challenge || e.backfilled || key.startsWith('backfill_')) return;
+        liveEntries++;
+        const k = `${e.challenge}|${e.kind}`;
+        liveShares[k] = liveShares[k] ?? {};
+        Object.entries(e.shares ?? {}).forEach(([m, v]) => { liveShares[k][m] = (liveShares[k][m] ?? 0) + (Number(v) || 0) });
+    });
+    const unaccounted = (paid, k) => Object.fromEntries(Object.entries(paid)
+        .map(([m, v]) => [m, Math.round((Number(v) || 0) - (liveShares[k]?.[m] ?? 0))])
+        .filter(([, v]) => v > 0));
     const backfill = [];
-    Object.entries(challenges).forEach(([id, c]) => {
-        if (!(c.created >= STAGE0) || onLedger.has(id)) return;
-        const shares = Object.fromEntries(Object.entries(c.sponsor_earnings ?? {}).filter(([, v]) => Number(v) > 0).map(([m, v]) => [m, Number(v)]));
+    const staleBackfill = new Set(Object.keys(ledger).filter(k => k.startsWith('backfill_')));
+    const addBackfill = (key, id, c, kind, shares) => {
         if (!Object.keys(shares).length) return;
-        backfill.push({ key: `backfill_${id}`, entry: { deed: deedId(c), challenge: id, date: c.created, kind: 'rent', racer: null, amount: Object.values(shares).reduce((a, b) => a + b, 0), shares, backfilled: true } });
+        staleBackfill.delete(key);
+        backfill.push({ key, entry: { deed: deedId(c), challenge: id, date: c.created, kind, racer: null, amount: Object.values(shares).reduce((a, b) => a + b, 0), shares, backfilled: true } });
+    };
+    Object.entries(challenges).forEach(([id, c]) => {
+        if (!c) return;
+        // stage 0 saves the rent on each submission; minted payouts before it never did. That also
+        // catches a challenge rolled just before the deploy and raced just after.
+        const rentEra = c.created >= STAGE0 || Object.values(c.earnings ?? {}).some(e => Number(e?.rent) > 0);
+        if (rentEra) addBackfill(`backfill_${id}`, id, c, 'rent', unaccounted(c.sponsor_earnings ?? {}, `${id}|rent`));
+        // a reroll before stage 0 paid every sponsor the full cost, minted; only split ones count
+        if (c.created >= STAGE0) {
+            const paid = Object.fromEntries(Object.entries(c.sponsors ?? {}).map(([m, s]) => [m, s?.earnings ?? 0]));
+            addBackfill(`backfill_reroll_${id}`, id, c, 'reroll', unaccounted(paid, `${id}|reroll`));
+        }
     });
 
     const shared = Object.entries(deeds).filter(([, d]) => Object.keys(d.stakes).length > 1);
@@ -106,10 +138,16 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
         syndicates_to_found: founding.map(f => `${f.syndicate.name} (${accountByMember[f.member].name})`),
         sponsors_who_already_have_one: members.size - founding.length,
         total_staked: Object.values(deeds).reduce((a, d) => a + Object.values(d.stakes).reduce((x, y) => x + y, 0), 0),
-        ledger_backfill: backfill.map(b => `${b.entry.challenge}: 📀${b.entry.amount.toLocaleString()}`),
+        ledger_backfill: backfill.map(b => `${b.entry.challenge} ${b.entry.kind}: 📀${b.entry.amount.toLocaleString()}`),
+        ledger_backfill_total: backfill.reduce((a, b) => a + b.entry.amount, 0),
+        stale_backfill_to_remove: [...staleBackfill],
         not_migrated: unplaced,
     }, null, 2));
     if (outArg) fs.writeFileSync(outArg, JSON.stringify({ deeds, founding, backfill, unplaced }, null, 2));
+    if (!liveEntries) {
+        console.log('\nThe ledger has no entries from the bot yet: the bot that writes it is not deployed, or nothing has paid since.' +
+            '\nRun this again with --apply after the deploy, so payouts made in between are backfilled too.');
+    }
 
     if (!apply) {
         console.log('\nNothing written. Run with --apply to write it.');
@@ -119,7 +157,9 @@ const deedId = c => (Array.isArray(c?.track) || !c?.conditions) ? null
     await database.ref('challenge/deeds').set(deeds);
     for (const f of founding) await database.ref(`users/${f.key}/random/syndicate`).set(f.syndicate);
     for (const b of backfill) await database.ref(`challenge/ledger/${b.key}`).set(b.entry);
-    console.log(`\nWrote ${Object.keys(deeds).length} setups, founded ${founding.length} syndicates, backfilled ${backfill.length} ledger entries.`);
+    for (const key of staleBackfill) await database.ref(`challenge/ledger/${key}`).remove();
+    console.log(`\nWrote ${Object.keys(deeds).length} setups, founded ${founding.length} syndicates, backfilled ${backfill.length} ledger entries` +
+        (staleBackfill.size ? `, removed ${staleBackfill.size} stale backfill entries.` : '.'));
 
     if (notify) {
         if (!process.env.token) { console.log('--notify needs the bot token (token) in the environment; no DMs sent.'); process.exit(0); }

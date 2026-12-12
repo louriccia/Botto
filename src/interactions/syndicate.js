@@ -11,7 +11,7 @@
 
 const {
     EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder,
-    ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits,
+    ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits, escapeMarkdown,
 } = require('discord.js');
 const { WhyNobodyBuy } = require('../data/discord/emoji.js');
 const { truguts } = require('../data/challenge/trugut.js');
@@ -26,8 +26,9 @@ const RENAME_COOLDOWN = 7 * 864e5;
 const DAY30 = 30 * 864e5;
 const tg = v => `📀${number_with_commas(Math.round(Number(v) || 0))}`;
 
-// custom emoji markup, or one unicode emoji (with any modifiers and joiners)
-const EMOJI = /^(<a?:\w{2,32}:\d{17,20}>|\p{Extended_Pictographic}(️|⃣|[\u{1F3FB}-\u{1F3FF}]|‍\p{Extended_Pictographic}️?)*)$/u;
+// custom emoji markup, a flag (two regional indicators), a keycap (1️⃣ #️⃣ *️⃣), or one unicode
+// emoji with any modifiers and joiners
+const EMOJI = /^(<a?:\w{2,32}:\d{17,20}>|\p{Regional_Indicator}{2}|[0-9#*]️?⃣|\p{Extended_Pictographic}(️|⃣|[\u{1F3FB}-\u{1F3FF}]|‍\p{Extended_Pictographic}️?)*)$/u;
 
 const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy} ${title}`).setDescription(desc).setColor('#ED4245');
 
@@ -49,12 +50,16 @@ function helpEmbed() {
 // every sponsored setup a member holds, with their share, whether they lead it, and what it's paid them
 function holdingsOf(db, member_id) {
     const now = Date.now();
-    const ledger = Object.values(db.ch.ledger ?? {});
+    // the member's ledger entries grouped by setup, in one pass over the ledger
+    const byDeed = {};
+    Object.values(db.ch.ledger ?? {}).forEach(e => {
+        if (e?.deed && Number(e?.shares?.[member_id]) > 0) (byDeed[e.deed] = byDeed[e.deed] ?? []).push(e);
+    });
     return Object.entries(db.ch.deeds ?? {})
         .filter(([, d]) => Number(d?.stakes?.[member_id]) > 0)
         .map(([id, d]) => {
             const total = Object.values(d.stakes).reduce((a, v) => a + (Number(v) || 0), 0);
-            const entries = ledger.filter(e => e?.deed == id && Number(e?.shares?.[member_id]) > 0);
+            const entries = byDeed[id] ?? [];
             return {
                 id, deed: d,
                 stake: Number(d.stakes[member_id]),
@@ -93,7 +98,7 @@ function syndicateView(db, member_id, viewer_id) {
     const embed = new EmbedBuilder()
         .setTitle(`${syndicate.emoji || '📢'} ${syndicate.name}`)
         .setDescription([
-            syndicate.motto ? `*${syndicate.motto}*` : null,
+            syndicate.motto ? `*${escapeMarkdown(syndicate.motto)}*` : null,
             `-# Run by <@${member_id}>${syndicate.founded ? ` · founded <t:${Math.round(syndicate.founded / 1000)}:D>` : ''}`,
         ].filter(Boolean).join('\n'))
         .setColor(COLOR)
@@ -161,10 +166,16 @@ function foundModal(syndicate) {
         .setCustomId('syndicate_save')
         .setTitle(syndicate?.name ? 'Your syndicate' : 'Found a syndicate')
         .addComponents(
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('name').setLabel('Name').setStyle(TextInputStyle.Short).setMinLength(2).setMaxLength(32).setRequired(true).setValue(syndicate?.name ?? '')),
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('emoji').setLabel('Emoji').setStyle(TextInputStyle.Short).setMaxLength(64).setRequired(false).setPlaceholder('📢').setValue(syndicate?.emoji ?? '')),
-            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('motto').setLabel('Motto').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(false).setValue(syndicate?.motto ?? '')),
+            new ActionRowBuilder().addComponents(prefill(new TextInputBuilder().setCustomId('name').setLabel('Name').setStyle(TextInputStyle.Short).setMinLength(2).setMaxLength(32).setRequired(true), syndicate?.name)),
+            new ActionRowBuilder().addComponents(prefill(new TextInputBuilder().setCustomId('emoji').setLabel('Emoji').setStyle(TextInputStyle.Short).setMaxLength(64).setRequired(false).setPlaceholder('📢'), syndicate?.emoji)),
+            new ActionRowBuilder().addComponents(prefill(new TextInputBuilder().setCustomId('motto').setLabel('Motto').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(false), syndicate?.motto)),
         );
+}
+
+// Prefill only what's there: a prefilled value is checked against the field's min length, so an
+// empty name (min 2) would fail the whole modal for a player founding their first syndicate.
+function prefill(input, value) {
+    return value ? input.setValue(String(value)) : input;
 }
 
 module.exports = {
@@ -202,7 +213,7 @@ module.exports = {
                 return interaction.reply({ embeds: [errorEmbed("That's not an emoji", 'Use a single emoji, or a custom one from this server.')], ephemeral: true });
             }
             if (renaming && syndicateNameTaken(db, name, user_key)) {
-                return interaction.reply({ embeds: [errorEmbed('Name taken', `There's already a syndicate called **${name}**.`)], ephemeral: true });
+                return interaction.reply({ embeds: [errorEmbed('Name taken', `There's already a syndicate called **${escapeMarkdown(name)}**.`)], ephemeral: true });
             }
             if (renaming && current?.renamed && Date.now() - current.renamed < RENAME_COOLDOWN) {
                 return interaction.reply({ embeds: [errorEmbed('Not yet', `A syndicate can be renamed once a week. You can rename yours <t:${Math.round((current.renamed + RENAME_COOLDOWN) / 1000)}:R>. Its emoji and motto can change any time.`)], ephemeral: true });
@@ -216,7 +227,7 @@ module.exports = {
             };
             await database.ref(`users/${user_key}/random/syndicate`).set(saved);
             if (db.user?.[user_key]?.random) db.user[user_key].random.syndicate = saved; // the listener catches up; the reply shouldn't wait for it
-            return interaction.reply({ content: current?.name ? 'Saved.' : `**${saved.emoji} ${saved.name}** is open for business.`, ...syndicateView(db, member_id, member_id), ephemeral: true });
+            return interaction.reply({ content: current?.name ? 'Saved.' : `**${saved.emoji} ${escapeMarkdown(saved.name)}** is open for business.`, ...syndicateView(db, member_id, member_id), ephemeral: true });
         }
 
         if (action == 'reset') {
@@ -230,7 +241,7 @@ module.exports = {
             }
             const name = defaultSyndicateName(db.user[key].name, db, key);
             await database.ref(`users/${key}/random/syndicate`).update({ name, motto: '', renamed: null, reset_by: member_id, reset_at: Date.now() });
-            return interaction.reply({ content: `Reset <@${args[1]}>'s syndicate to **${name}** and cleared its motto.`, ephemeral: true });
+            return interaction.reply({ content: `Reset <@${args[1]}>'s syndicate to **${escapeMarkdown(name)}** and cleared its motto.`, ephemeral: true });
         }
     },
 };
