@@ -100,9 +100,8 @@ in it. Landing on one somebody else has invested in means paying them rent.
 | Flow | From → to | Effect on the economy |
 |---|---|---|
 | Investing in a deed (§5.1) | syndicate → nobody | sink |
-| Grand Opening trugut bounty (§5.4) | syndicate → racers | transfer (unclaimed returns to the syndicate) |
-| Grand Opening XP boost (§5.4) | syndicate → nobody | sink (charged above what the extra XP pays out) |
-| Grand Opening item prize (§5.4) | syndicate's item → a racer | transfer |
+| Grand Opening trugut pot (§5.4) | syndicate → racers | transfer (refunded if nobody races) |
+| Grand Opening XP or item boost fee (§5.4) | syndicate → nobody | sink (set above what the boost pays out) |
 | Training Program charge (§9.6) | syndicate → nobody | sink |
 | Interest on contract debt (§9.3, proposed) | racer → nobody | sink |
 | Rent (§6) | racer's winnings → the deed's investing syndicates | transfer |
@@ -165,8 +164,8 @@ invested in it.**
 - **Investments are sunk** — destroyed, never refunded or withdrawn. Otherwise a rich syndicate
   could park huge amounts on the best deeds, collect rent risk-free, and pull out when it liked.
 - **Minimum 📀1,000 per investment**, first or not.
-- **Control:** the syndicate that has invested the most. It sets the title on the deed's cards,
-  can hold Grand Openings (§5.4), and counts the deed toward its Garages (§6.3). Ties go to the
+- **Control:** the syndicate that has invested the most. It sets the title on the deed's cards
+  and counts the deed toward its Garages (§6.3). Ties go to the
   faster time, then to whoever reached that amount first.
 - **Every deed levels itself out.** Rent is a fixed share of racers' winnings, so every trugut
   invested lowers everyone's return. Popular deeds attract money until they pay no better than
@@ -233,27 +232,31 @@ included. It's carved out of the same rent, so racers pay nothing extra.
 
 ### 5.4 Grand Openings
 
-The existing *Sponsor Challenge* shop item becomes **Grand Opening**: the controller of a deed
-publishes it as an open challenge — pinned, open 24 hours, with its title and the Ace's time, as
-today's publish flow does. **Publishing is free.** The decision is the bonus.
+The existing *Sponsor Challenge* shop item becomes **Grand Opening**: a syndicate publishes one of
+the challenges it has invested in as an open challenge — pinned, open 24 hours, with the
+controller's title and the Ace's time, as today's publish flow does. Any investor can open one,
+not only the controller: everyone who holds it earns from the traffic.
 
-**An optional bonus, one per opening,** chosen when it's published and shown on the card
-(`🎉 Grand Opening · 📀50,000 to the first 20 racers`):
+**Two dropdowns, then it's open:**
+1. **Which challenge** — your syndicate's 25 most recently invested-in challenges, newest first.
+2. **Which bonus** — one option per bonus, each with a fixed one-time fee charged when it opens.
+   One bonus per opening; no combining.
 
-| Bonus | What racers get | What the sponsor pays |
+| Option | What racers get | Fee, and where it goes |
 |---|---|---|
-| 📀 **Trugut bounty** | a set amount on their first submission, until it runs out — or, as a variant, only for beating the Ace's time | amount × racers, held at publish; anything unclaimed comes back when the challenge closes |
-| ⭐ **XP boost** | 1.5× or 2× racer XP on the challenge | a charge per racer covered, paid up front and destroyed. Level-ups pay truguts, so extra XP is indirectly minted money; the charge is set above what it pulls forward, as with the Training Program (§9.6) |
-| 🎁 **Item prize** | one item from the sponsor's own inventory, to the fastest time when the challenge closes | the item |
+| **No bonus** | the challenge, open to everyone | free |
+| 📀 **Trugut pot** (one option per size, e.g. 📀1M / 📀10M) | the pot split evenly among everyone who submits, paid when it closes | the pot itself — a transfer; refunded if nobody races |
+| ⭐ **XP boost** | double racer XP on the challenge | destroyed. Level-ups pay truguts, so extra XP is indirectly minted money; the fee is set above what it pulls forward, as with the Training Program (§9.6) |
+| 🎁 **Item boost** | every finisher's item drop one rarity up | destroyed. Items scrap for truguts, so better drops are minted value; the fee is set above what they're worth |
 
-- **No bonus is allowed.** Every submission still pays the investors' cut, so a bare opening is
-  cheap advertising.
-- **The bounty is outside the cut.** Rent is taken from what the racer won on the challenge, not
-  from the bounty, so a sponsor can't take back a slice of its own bonus.
-- **Moving truguts is fine.** A bounty can pay friends or alts; that's the sponsor's own money.
+The bonus is on the card (`🎉 Grand Opening · 📀10M pot`) and on each racer's receipt.
+
+- **The pot is outside the cut.** The investors' 10% is taken from what the racer won on the
+  challenge, not from their share of the pot, so a sponsor can't take back a slice of its own bonus.
+- **Moving truguts is fine.** A pot can pay friends or alts; that's the sponsor's own money.
 - **Why it pays:** the median payout per run is 📀40.1M (§1.3), so the investors' 10% from a
-  handful of strong racers can be worth far more than the bounty that drew them. A cheap sponsor
-  gets little; a generous one sees a bump. Choosing the deed and the bonus is the skill.
+  handful of strong racers can be worth far more than the bonus that drew them. A cheap sponsor
+  gets little; a generous one sees a bump. Choosing the challenge and the bonus is the skill.
 - **The tension:** everyone who races a Grand Opening can then invest in it (§5.2). A popular
   opening draws rivals — and pays a holder with *Sorry About the Mess* when they buy in (§8).
 - For a sponsor's signed racers, an opening is also a training camp (§9.6).
@@ -349,7 +352,8 @@ free.
   earners, the roster, recent outbids. **`/syndicates name:`:** anyone else's.
 - **Leaderboards:** by earnings, and a team leaderboard by the racer XP its roster earns each
   month.
-- **On challenge cards:** `Controlled by {emoji} {Syndicate} (12%)`, one line per investor (§11.3).
+- **On challenge cards:** `Controlled by {emoji} {Syndicate} (12%)` for the controller, then
+  `Backed by {emoji} {Syndicate} (3%)` for each other investor (§11.3).
 - `bankroller_clan` becomes "control N deeds".
 
 ---
@@ -581,7 +585,7 @@ when it becomes relevant.
 | Deed | **the challenge** — "Anakin · Boonta Training · 3 laps · mirrored", or its sponsor's title |
 | Stake | **invested** — "you've invested 📀10k" |
 | Rent | **earnings** for the syndicates; racers just see who took what on their receipt. The word "rent" never appears on screen (it stays the code's name: `sponsor_rent`, ledger kind `rent`) |
-| Controller | **Controlled by** |
+| Controller | **Controlled by**; every other investor is **Backed by** |
 | Founding a syndicate | **Starting** one |
 | Ace | **Ace** |
 | Garage | **Garage** — "21 of 40 variants" |
@@ -609,11 +613,10 @@ Before building, try these on a few community members and see which line they ge
 wins (shipped in stage 2 without the Ace; struck through on the daily):
 ```
 Controlled by 📢 Hutt & Sons (11.2%)
-Controlled by 🛸 Your Syndicate ⚡ (6.3%)
+Backed by 🛸 Your Syndicate ⚡ (6.3%)
 ```
-The Ace's run carries ⚡ on the leaderboard the way the sponsor's run carries 📢 today, so the card
-doesn't repeat the time. (Open: whether non-controlling investors keep "Controlled by" or read
-"Backed by" — see stage 3.)
+The biggest investor reads "Controlled by", every other investor "Backed by". The Ace's run carries
+⚡ on the leaderboard the way the sponsor's run carries 📢 today, so the card doesn't repeat the time.
 
 **Receipt** — one line per syndicate paid, with its cut:
 ```
@@ -819,7 +822,8 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   record's.
 - Titles move to `deeds/{id}/title`, set by the controller; the migration copies each deed's
   newest record title.
-- Card and receipt: the controller first, the Ace marked ⚡ with its larger cut, ⚡ on the Ace's run
+- Card and receipt: "Controlled by" for the controller first, "Backed by" for the rest (stage 2
+  shipped "Controlled by" on every line), the Ace marked ⚡ with its larger cut, ⚡ on the Ace's run
   on the board. The challenge's page in `/syndicates` shows control, the Ace and its time.
 - `bankroller_clan` counts challenges controlled.
 
@@ -835,25 +839,29 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   out of what would have been destroyed (§8).
 
 **3c — Grand Openings.**
-- The shop's *Sponsor Challenge* stops rolling random challenges, loses its 23-hour cooldown and its
-  price. *Grand Opening* lists the challenges you control; pick one, pick a bonus or none, and it's
-  published free as an open challenge with its title and the Ace's time — today's publish flow.
-- Bonuses (§5.4): the bounty is held at publish (`challenges/{id}/bonus`), paid in the submit
-  flow after the cut, and the rest refunded by the minute task that unpins expired openings. The XP
-  boost multiplies racer XP in `challengeProgression` and is charged up front. The item prize
-  leaves the sponsor's inventory at publish and goes to the fastest time at close, or back if
-  nobody raced. Each bonus gets a line on the card and on the winner's receipt.
+- The shop's *Sponsor Challenge* stops rolling random challenges and loses its 23-hour cooldown and
+  its price. *Grand Opening* is two selects: the syndicate's 25 most recently invested-in challenges
+  (newest investment first, from the `invest` ledger entries), then the bonus, each option labelled
+  with its fee. Picking both charges the fee and publishes — today's publish flow, with the
+  controller's title and the Ace's time.
+- Bonuses (§5.4) are stored on the challenge (`challenges/{id}/bonus`). The pot is held at publish
+  and split among submitters by the minute task that unpins expired openings, or refunded. The XP
+  boost doubles racer XP in `challengeProgression`; the item boost raises the rarity in the submit
+  flow's drop. Each shows on the card and on the receipt.
 - Existing published open challenges keep paying under the new split.
 
-**Decided:** only times submitted after `INVEST_LAUNCH` open a challenge to investing (§5.2);
-existing stakes can always be topped up.
+**Decided:**
+- Only times submitted after `INVEST_LAUNCH` open a challenge to investing (§5.2); existing
+  stakes can always be topped up.
+- Cards read "Controlled by" for the controller and "Backed by" for every other investor.
+- Grand Openings are two dropdowns: one of the syndicate's 25 most recently invested-in
+  challenges, then one bonus at a fixed one-time fee (§5.4).
 
 **Open before building:**
-1. **Grand Openings** — the XP boost's charge per racer, and whether to limit how many openings a
-   syndicate can have live at once, now that publishing is free.
-2. **Card wording for investors who don't control** — "Controlled by" on every line (as shipped),
-   or "Controlled by" for the controller and "Backed by" for the rest.
-3. **The numbers** — 📀1,000 minimum, the Ace's 20%.
+1. **Grand Opening fees** — the pot sizes on offer, and the XP and item boost fees (set from the
+   audit, above what each pays out). And whether to limit how many openings a syndicate can have
+   live at once, now that a bare one is free.
+2. **The numbers** — 📀1,000 minimum, the Ace's 20%.
 
 ### Stage 4 — Garages
 The Garage rate, the cap and the rate shown on cards. Tuned once stage 3 has built real holdings.
@@ -960,8 +968,10 @@ so the earlier stages don't close it off.
 - Garages: +0.375% per other controlled variant of the same racer and track, capped at 25%.
 - No rent on the Challenge of the Day or below level 5.
 - *Sorry About the Mess* is a cut of rivals' investments.
-- The shop item becomes Grand Opening: free to publish, with one optional bonus — a trugut bounty,
-  an XP boost or an item prize — paid by the sponsor. Bounties may move truguts between players.
+- The shop item becomes Grand Opening: any investor picks one of its 25 most recently invested-in
+  challenges and one bonus at a fixed fee — none (free), a trugut pot, an XP boost or an item boost.
+  Pots may move truguts between players.
+- Cards read "Controlled by" for the controller and "Backed by" for every other investor.
 - Contracts are a fee up front, a take and a quota of races or days. Level 5+; minimum fee 1.25×
   the expected take; take 5–25% of all random challenge winnings, after every multiplier; a daily
   minimum on days quotas that defaults to the racer's average and scales the minimum fee; optional
