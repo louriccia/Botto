@@ -845,14 +845,15 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   nobody raced. Each bonus gets a line on the card and on the winner's receipt.
 - Existing published open challenges keep paying under the new split.
 
+**Decided:** only times submitted after `INVEST_LAUNCH` open a challenge to investing (§5.2);
+existing stakes can always be topped up.
+
 **Open before building:**
-1. **Which times open a challenge to investing** — only times set after launch, any time ever, or
-   times from a recent window (say the last 90 days).
-2. **Grand Openings** — the XP boost's charge per racer, and whether to limit how many openings a
+1. **Grand Openings** — the XP boost's charge per racer, and whether to limit how many openings a
    syndicate can have live at once, now that publishing is free.
-3. **Card wording for investors who don't control** — "Controlled by" on every line (as shipped),
+2. **Card wording for investors who don't control** — "Controlled by" on every line (as shipped),
    or "Controlled by" for the controller and "Backed by" for the rest.
-4. **The numbers** — 📀1,000 minimum, the Ace's 20%.
+3. **The numbers** — 📀1,000 minimum, the Ace's 20%.
 
 ### Stage 4 — Garages
 The Garage rate, the cap and the rate shown on cards. Tuned once stage 3 has built real holdings.
