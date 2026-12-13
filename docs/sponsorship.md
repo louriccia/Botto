@@ -164,8 +164,8 @@ invested in it.**
 - **Investments are sunk** — destroyed, never refunded or withdrawn. Otherwise a rich syndicate
   could park huge amounts on the best deeds, collect rent risk-free, and pull out when it liked.
 - **Minimum 📀1,000 per investment**, first or not.
-- **Control:** the syndicate that has invested the most. It sets the title on the deed's cards
-  and counts the deed toward its Garages (§6.3). Ties go to the
+- **Control:** the syndicate that has invested the most. It sets the title on the deed's cards,
+  is the only one that can Grand Open it (§5.4), and counts the deed toward its Garages (§6.3). Ties go to the
   faster time, then to whoever reached that amount first.
 - **Every deed levels itself out.** Rent is a fixed share of racers' winnings, so every trugut
   invested lowers everyone's return. Popular deeds attract money until they pay no better than
@@ -233,12 +233,13 @@ included. It's carved out of the same rent, so racers pay nothing extra.
 ### 5.4 Grand Openings
 
 The existing *Sponsor Challenge* shop item becomes **Grand Opening**: a syndicate publishes one of
-the challenges it has invested in as an open challenge — pinned, open 24 hours, with the
-controller's title and the Ace's time, as today's publish flow does. Any investor can open one,
-not only the controller: everyone who holds it earns from the traffic.
+the challenges it controls as an open challenge — pinned, open 24 hours, with its title and the
+Ace's time, as today's publish flow does. Only the controller can open one; every investor still
+earns their cut from the traffic.
 
 **Two dropdowns, then it's open:**
-1. **Which challenge** — your syndicate's 25 most recently invested-in challenges, newest first.
+1. **Which challenge** — of your syndicate's 25 most recently invested-in challenges, the ones it
+   controls, newest investment first.
 2. **Which bonus** — one option per bonus, each with a fixed one-time fee charged when it opens.
    One bonus per opening; no combining.
 
@@ -841,7 +842,7 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 **3c — Grand Openings.**
 - The shop's *Sponsor Challenge* stops rolling random challenges and loses its 23-hour cooldown and
   its price. *Grand Opening* is two selects: the syndicate's 25 most recently invested-in challenges
-  (newest investment first, from the `invest` ledger entries), then the bonus, each option labelled
+  that it controls (newest investment first, from the `invest` ledger entries), then the bonus, each option labelled
   with its fee. Picking both charges the fee and publishes — today's publish flow, with the
   controller's title and the Ace's time.
 - Bonuses (§5.4) are stored on the challenge (`challenges/{id}/bonus`). The pot is held at publish
@@ -855,7 +856,8 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   stakes can always be topped up.
 - Cards read "Controlled by" for the controller and "Backed by" for every other investor.
 - Grand Openings are two dropdowns: one of the syndicate's 25 most recently invested-in
-  challenges, then one bonus at a fixed one-time fee (§5.4).
+  challenges that it controls, then one bonus at a fixed one-time fee (§5.4). Only the controller
+  can open a challenge.
 
 **Open before building:**
 1. **Grand Opening fees** — the pot sizes on offer, and the XP and item boost fees (set from the
@@ -968,8 +970,8 @@ so the earlier stages don't close it off.
 - Garages: +0.375% per other controlled variant of the same racer and track, capped at 25%.
 - No rent on the Challenge of the Day or below level 5.
 - *Sorry About the Mess* is a cut of rivals' investments.
-- The shop item becomes Grand Opening: any investor picks one of its 25 most recently invested-in
-  challenges and one bonus at a fixed fee — none (free), a trugut pot, an XP boost or an item boost.
+- The shop item becomes Grand Opening: the controller picks one of its 25 most recently invested-in
+  challenges that it controls and one bonus at a fixed fee — none (free), a trugut pot, an XP boost or an item boost.
   Pots may move truguts between players.
 - Cards read "Controlled by" for the controller and "Backed by" for every other investor.
 - Contracts are a fee up front, a take and a quota of races or days. Level 5+; minimum fee 1.25×
