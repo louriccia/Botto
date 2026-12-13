@@ -239,8 +239,8 @@ rent, so it's advertising for the deed, and for its signed racers a training cam
 
 ### 5.5 Outbid alerts
 
-When someone invests in a deed your syndicate holds, you get a DM — *"Hutt & Sons put 📀20k into
-Anakin on Boonta Training, 3 laps, mirrored. You're now at 33%, and they control it."* — with a
+When someone invests in a deed your syndicate holds, you get a DM — *"Hutt & Sons invested 📀20k
+in Anakin on Boonta Training, 3 laps, mirrored. You're now at 33%, and they control it."* — with a
 button to top up. At most one alert per deed per hour; later ones are rolled into it.
 
 ---
@@ -257,8 +257,8 @@ split. The rate depends on one thing: the Garage its controller has built (§6.3
 
 When someone submits to a challenge on a deed with investors, the investors split **10% of what the
 racer keeps** (`sponsor_rent`), after any sabotage cut and before anything else. It's deducted on
-the receipt as `-📀X 📢 Sponsor Rent` and saved at `earnings/{member}/rent`, so re-rendered receipts
-show what was charged. Prediction payouts aren't part of rent.
+the receipt one line per syndicate — `-📀X 📢 Hutt & Sons (10%)` — and the total is saved at
+`earnings/{member}/rent`, so re-rendered receipts show what was charged. Prediction payouts aren't part of rent.
 
 ### 6.3 Garages (the Monopoly part)
 
@@ -284,8 +284,8 @@ part of a Full Garage: they have to be raced to be invested in (§5.2).
 ### 6.4 Limits and exemptions
 
 - **25% of a payout, per deed.** For comparison, sabotage takes 50%.
-- **The rate is shown on the card** when it's rolled (`📢 Hutt & Sons · rent 15%`), before the
-  racer commits.
+- **The rate is shown on the card** when it's rolled (`Controlled by 📢 Hutt & Sons (15%)`), before
+  the racer commits.
 - **No rent on the Challenge of the Day.** Most of the server races it; whoever held its deed would
   collect from everyone.
 - **No rent below player level 5** (`sponsor_level`). A new player's first brush with sponsorship
@@ -319,16 +319,16 @@ free.
 
 - **Separate from its founder's racer**, one per player. Its roster is its founder plus everyone
   under contract. It can't sign its own founder.
-- **Founding:** free, from ⚙️ in `/syndicates` or the first time you invest. Name (≤32 characters, unique),
+- **Starting one:** free, from ⚙️ in `/syndicates` or the first time you invest. Name (≤32 characters, unique),
   emoji, motto (≤100). Stored at `users/{key}/random/syndicate`.
 - **Wallet:** spends and earns from its founder's trugut balance.
 - **Ledger:** every deed and contract, with lifetime invested and earned and 30-day earnings,
   appended to `challenge/deeds/{id}/ledger` and `challenge/contracts/{id}/ledger`.
 - **`/syndicates`:** holdings and shares, where it controls and where it's Ace, Garages, top
   earners, the roster, recent outbids. **`/syndicates name:`:** anyone else's.
-- **Leaderboards:** by 30-day rent, and a team leaderboard by the racer XP its roster earns each
+- **Leaderboards:** by earnings, and a team leaderboard by the racer XP its roster earns each
   month.
-- **On challenge cards:** `📢 {emoji} {Syndicate} · rent 12%`.
+- **On challenge cards:** `Controlled by {emoji} {Syndicate} (12%)`, one line per investor (§11.3).
 - `bankroller_clan` becomes "control N deeds".
 
 ---
@@ -557,12 +557,14 @@ when it becomes relevant.
 
 | In this doc | On screen |
 |---|---|
-| Deed | **the challenge** — "Anakin · Boonta Training · 3 laps · mirrored" |
-| Stake | **your sponsorship**, "you've put in 📀10k" |
-| Controller | **Lead sponsor** |
+| Deed | **the challenge** — "Anakin · Boonta Training · 3 laps · mirrored", or its sponsor's title |
+| Stake | **invested** — "you've invested 📀10k" |
+| Rent | **earnings** for the syndicates; racers just see who took what on their receipt. The word "rent" never appears on screen (it stays the code's name: `sponsor_rent`, ledger kind `rent`) |
+| Controller | **Controlled by** |
+| Founding a syndicate | **Starting** one |
 | Ace | **Ace** |
 | Garage | **Garage** — "21 of 40 variants" |
-| Sponsor's rent waiver (§9.6) | **Team rate** — "no rent to your team" |
+| Sponsor's rent waiver (§9.6) | **Team rate** — "your team takes nothing from your winnings" |
 | Fee, take, quota | the deal in a sentence: "they pay you X now, you race N, they take Y%" |
 | Shortfall | **Payback** |
 
@@ -571,47 +573,53 @@ when it becomes relevant.
 The whole system, for the ❔ in `/syndicates` and the first-time popup. A player who can repeat these
 back can play; everything else is detail they meet as it comes up.
 
-> 1. Race a challenge, and you can sponsor it.
-> 2. Sponsors split the rent — 10% of what racers win on it — by how much each put in.
-> 3. The lead sponsor sets the rent. Sponsor more variants of that racer and track, and it climbs
->    to 25%.
-> 4. The fastest sponsor is the **Ace** and takes a fifth of the rent.
+> 1. Race a challenge, and you can invest in it.
+> 2. Its investors earn 10% of what other racers win on it, split by how much each invested.
+> 3. Whoever invested the most controls it. Control more variants of that racer and track, and the
+>    cut climbs to 25%.
+> 4. The fastest investor is the **Ace** and takes a fifth of the earnings.
 > 5. Syndicates sign racers: pay them now, take a share of their next races.
 
 Before building, try these on a few community members and see which line they get wrong.
 
 ### 11.3 Surfaces
 
-**Challenge card** — one line:
+**Challenge card** — one line per investor, controller first, each with its cut of what the racer
+wins (shipped in stage 2 without the Ace; struck through on the daily):
 ```
-📢 Hutt & Sons · rent 17.5% · ⚡ Ace: Kiro 1:02.345
+Controlled by 📢 Hutt & Sons (11.2%)
+Controlled by 🛸 Your Syndicate ⚡ (6.3%)
 ```
+The Ace's run carries ⚡ on the leaderboard the way the sponsor's run carries 📢 today, so the card
+doesn't repeat the time. (Open: whether non-controlling investors keep "Controlled by" or read
+"Backed by" — see stage 3.)
 
-**Receipt:**
+**Receipt** — one line per syndicate paid, with its cut:
 ```
--📀350  📢 Sponsor rent (17.5%)
--📀400  🤝 Hutt & Sons (20%)
+-📀224  📢 Hutt & Sons (11.2%)
+-📀126  🛸 Your Syndicate (6.3%)
+-📀400  🤝 Hutt & Sons (20%, contract)
 ```
 
 **The 📜 Sponsor preview** — a calculator, not a form:
 ```
-Sponsor  Anakin · Boonta Training · 3 laps · mirrored
-Sponsors: 📀100,000 in total — Hutt & Sons 90% (lead), you 10%
-Last 30 days: 12 runs, 📀4,200 rent paid
-Rent here: 17.5%  (Hutt's Garage: 21 of 40 variants)
+Invest in  Anakin · Boonta Training · 3 laps · mirrored
+Invested: 📀100,000 in total — Hutt & Sons 90% (controls it), you 10%
+Last 30 days: 12 runs, 📀4,200 earned by its investors
+Cut here: 17.5%  (Hutt's Garage: 21 of 40 variants)
 Ace: Hutt & Sons (Kiro 1:02.345) · your best: 1:02.745
 
-Put in 📀[ 20,000 ] →
+Invest 📀[ 20,000 ] →
   your share 10% → 25%  ·  ≈📀1,000/month at last month's pace
-  Not enough to become lead sponsor (need 📀80,001)
-  Money put in is spent for good. It can't be withdrawn.
+  Not enough to take control (need 📀80,001)
+  Truguts invested are spent for good. They can't be withdrawn.
 ```
-When an amount would make you lead sponsor, it says what that does: *"You'd become lead sponsor.
-Rent here drops to 10% (your Garage: 0 of 40)."* That surfaces the cost of taking control (§6.5)
+When an amount would give you control, it says what that does: *"You'd control this challenge.
+The cut here drops to 10% (your Garage: 0 of 40)."* That surfaces the cost of taking control (§6.5)
 exactly when it matters, with no explanation needed.
 
-**The challenge's page** in `/syndicates name:`: its sponsors and shares, the lead sponsor and their
-Garage, the Ace and their time, and 30 days of runs and rent.
+**The challenge's page** in `/syndicates`: its investors and shares, who controls it and their
+Garage, the Ace and their time, and 30 days of runs and earnings.
 
 **Contract offer:**
 ```
@@ -619,26 +627,26 @@ Garage, the Ace and their time, and 30 days of runs and rent.
    Race 100 challenges within 60 days. They take 20% of your winnings on them.
    At your usual pace: you hand over ≈📀40,000 → ≈📀10,000 ahead.
    Fall short: pay back the unraced share (60 of 100 raced → 📀20,000).
-   Perks: no rent to your team · double XP on their 34 lead sponsorships
+   Perks: their syndicate takes nothing from your winnings · double XP on the 34 challenges they control
 [Accept] [Counter] [Decline]
 ```
 The scouting report (§9.8) sits under it for the syndicate's side.
 
 **Alerts** say what happened, what it did, and what you can do:
-- *"Hutt & Sons put in 📀20k on Anakin · Boonta Training · 3 laps · mirrored. You're now at 33%.
+- *"Hutt & Sons invested 📀20k in Anakin · Boonta Training · 3 laps · mirrored. You're now at 33%.
   [Top up]"*
-- *"Kiro took lead on Anakin · Boonta Training · 1 lap. Your Garage is now 20 of 40 — rent on your
-  other variants drops to 17.1%."*
+- *"Kiro took control of Anakin · Boonta Training · 1 lap. Your Garage is now 20 of 40 — the cut on
+  your other variants drops to 17.1%."*
 - *"Hutt & Sons took Ace on … — Kiro, 1:02.345, 0.4s faster than you."*
 
 **`/syndicates`** always shows what you owe and to whom, if anything.
 
 ### 11.4 Features appear when they're relevant
 
-- **Most racers** only ever see the rent line, the Ace time and their receipt. That's enough to
+- **Most racers** only ever see the sponsor lines, the Ace's ⚡ and their receipt. That's enough to
   play.
-- **Sponsoring** appears once you've raced a challenge — the 📜 Sponsor button — and the rest of
-  `/syndicates` once you've founded one.
+- **Investing** appears once you've raced a challenge — the 📜 Sponsor button — and the rest of
+  `/syndicates` once you've started a syndicate.
 - **Contracts** appear at level 5.
 - **Rare rules explain themselves where they apply.** The conflict-of-interest rule is one line on
   the screen it affects: *"Your times count for Hutt & Sons here while your contract runs."*
@@ -647,8 +655,8 @@ The scouting report (§9.8) sits under it for the syndicate's side.
 
 - **"I paid — why can't I get it back?"** The spent-for-good warning is on the confirm step every
   time, not once.
-- **"My rent went down and I didn't do anything."** Someone took lead on one of your variants; the
-  alert says so, with the new rate.
+- **"My cut went down and I didn't do anything."** Someone took control of one of your variants;
+  the alert says so, with the new rate.
 - **Payback from several contracts** — always visible in `/syndicates`, with who it's owed to.
 
 ---
@@ -763,14 +771,61 @@ because every sponsorship of a setup costs its circuit's price.
   Whoever ran the command browses in place; anyone else clicking gets their own ephemeral copy.
 - **Default names:** "{player}'s Syndicate", or the player's name alone where that runs past 32
   characters.
-- **The card** reads `Sponsored by 📢 **Hutt & Sons** · rent 10%` (with `+N` for co-sponsors and
-  "no rent on the daily" on the daily), then what each syndicate earned once it's paid out.
+- **The card** lists every sponsoring syndicate on its own line with its cut — `Controlled by 📢
+  **Hutt & Sons** (10%)` — struck through on the daily. The sponsor's own run carries 📢 on the
+  leaderboard instead of a second row, and the receipt names each syndicate paid with its cut.
+- **Wording on screen:** earnings (never "rent"), started, invested, challenges (§11.1).
 
-### Stage 3 — Investing
+### Stage 3 — Investing · **planned**
 The race-to-invest rule and the 📜 Sponsor button, stakes and control, the Ace and its sponsor time,
 Grand Openings in the shop, outbid alerts, *Sorry About the Mess*. Rent splits by stake. The
 📜 Sponsor preview calculator and the challenge's page ship with it — they're what makes investing
 readable, not a finishing touch (§11).
+
+**What's already there.** Stakes live at `challenge/deeds/{id}/stakes` and `leadSponsor` already
+ranks by stake, then time. But rent is still split by `sponsorHolders`, which weights each
+*sponsorship record* equally (`take`), and the sponsor time is the fastest of those records'
+sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the only source.
+
+**Three PRs, each live and checked before the next.**
+
+**3a — Stakes drive everything (no new way to spend).**
+- `sponsorHolders` reads `deeds/{id}/stakes`; rent splits by stake. For today's holders this
+  barely moves anything, since every stake is still a circuit price.
+- The Ace: the investing syndicate whose racer (founder, until contracts) has the fastest time on
+  the deed. It takes 20% of the rent off the top; the other 80% splits by stake, the Ace's
+  included (`sponsorRent` and `rentShares`). Its time is the sponsor time, replacing the fastest
+  record's.
+- Titles move to `deeds/{id}/title`, set by the controller; the migration copies each deed's
+  newest record title.
+- Card and receipt: the controller first, the Ace marked ⚡ with its larger cut, ⚡ on the Ace's run
+  on the board. The challenge's page in `/syndicates` shows control, the Ace and its time.
+- `bankroller_clan` counts challenges controlled.
+
+**3b — Investing.**
+- `INVEST_LAUNCH` timestamp; `canInvest(db, member, deedId)`: a time on the deed by one of the
+  syndicate's racers dated after launch, or an existing stake (top-ups always work).
+- 📜 Sponsor button on the challenge card once you've submitted, and on the challenge's page. It
+  opens the preview (§11.3); an amount modal (📀1,000 minimum); a confirm step that says the
+  truguts are spent for good, every time. Writes the stake, an `invest` ledger entry and the
+  trugut spend in one update. Starts a syndicate if the player has none.
+- Outbid DMs with a [Top up] button, one per deed per hour, later ones folded in. Ace-change DMs.
+- *Sorry About the Mess* pays holders with the effect 10% × their share of each rival investment,
+  out of what would have been destroyed (§8).
+
+**3c — Grand Openings.**
+- The shop's *Sponsor Challenge* stops rolling random challenges and loses its 23-hour cooldown.
+  *Grand Opening* lists the challenges you control; pick one, pay its circuit price (destroyed),
+  and it's published as an open challenge with its title and the Ace's time — today's publish flow.
+- Existing published open challenges keep paying under the new split.
+
+**Open before building:**
+1. **Which times open a challenge to investing** — only times set after launch, any time ever, or
+   times from a recent window (say the last 90 days).
+2. **Grand Openings** — keep as designed, change the price, or cut them.
+3. **Card wording for investors who don't control** — "Controlled by" on every line (as shipped),
+   or "Controlled by" for the controller and "Backed by" for the rest.
+4. **The numbers** — 📀1,000 minimum, the Ace's 20%.
 
 ### Stage 4 — Garages
 The Garage rate, the cap and the rate shown on cards. Tuned once stage 3 has built real holdings.
@@ -892,9 +947,10 @@ so the earlier stages don't close it off.
   sponsor; offers disclose the overlap. A syndicate can't sign its founder.
 - Old player sponsorships are refunded in full (done 2026-09-27).
 - The *Sponsor Challenge* shop item keeps selling through stage 2, each purchase recording a stake.
-- Syndicate earnings start at the stage 0 deploy; the old minted payouts stay out of them.
+- Syndicate earnings include the legacy payouts from before stage 0 (kind `legacy`), so rankings
+  reach back to Feb 2023.
 - Default syndicate names are "{player}'s Syndicate"; names are unique, renamed at most weekly, and
-  moderators can reset one. Founding is free.
+  moderators can reset one. Starting one is free.
 - Times stay on the honor system; only the impossible-time check is enforced. The Ace and the
   sponsor time need no proof link.
 - Flat amounts stay flat: uncapped investment is how a setup's price scales.
