@@ -60,8 +60,7 @@ Read from Firebase on 2026-09-27:
   mostly been a way to multiply your own winnings.
 - **The economy's scale:** the median payout per run over the last 90 days is 📀40.1M (15 active
   racers); the median balance is 📀120k, and one account holds 92.9% of the 📀10.76 trillion in
-  circulation. Flat amounts in this design — the 📀1,000 minimum, Grand Opening's circuit price,
-  `beat_sponsor`'s 📀1,200 — are rounding errors to active racers and real money to everyone else.
+  circulation. Flat amounts in this design — the 📀1,000 minimum, `beat_sponsor`'s 📀1,200 — are rounding errors to active racers and real money to everyone else.
   **They stay flat by design:** investment is uncapped, so what a setup costs to hold scales with
   what the rich put into it. The minimum is just the door.
 - **Data problems:** sponsorship records carry stale names (key by member id, never name); one
@@ -101,7 +100,9 @@ in it. Landing on one somebody else has invested in means paying them rent.
 | Flow | From → to | Effect on the economy |
 |---|---|---|
 | Investing in a deed (§5.1) | syndicate → nobody | sink |
-| Grand Opening (§5.4) | syndicate → nobody | sink |
+| Grand Opening trugut bounty (§5.4) | syndicate → racers | transfer (unclaimed returns to the syndicate) |
+| Grand Opening XP boost (§5.4) | syndicate → nobody | sink (charged above what the extra XP pays out) |
+| Grand Opening item prize (§5.4) | syndicate's item → a racer | transfer |
 | Training Program charge (§9.6) | syndicate → nobody | sink |
 | Interest on contract debt (§9.3, proposed) | racer → nobody | sink |
 | Rent (§6) | racer's winnings → the deed's investing syndicates | transfer |
@@ -232,10 +233,30 @@ included. It's carved out of the same rent, so racers pay nothing extra.
 
 ### 5.4 Grand Openings
 
-The existing *Sponsor Challenge* shop item becomes **Grand Opening**: the controller of a deed pays
-its circuit's price (`circuits[n].sponsor`, destroyed) to publish the deed as an open challenge,
-with its title and sponsor time — today's publish flow. Every submission to an open challenge pays
-rent, so it's advertising for the deed, and for its signed racers a training camp (§9.6).
+The existing *Sponsor Challenge* shop item becomes **Grand Opening**: the controller of a deed
+publishes it as an open challenge — pinned, open 24 hours, with its title and the Ace's time, as
+today's publish flow does. **Publishing is free.** The decision is the bonus.
+
+**An optional bonus, one per opening,** chosen when it's published and shown on the card
+(`🎉 Grand Opening · 📀50,000 to the first 20 racers`):
+
+| Bonus | What racers get | What the sponsor pays |
+|---|---|---|
+| 📀 **Trugut bounty** | a set amount on their first submission, until it runs out — or, as a variant, only for beating the Ace's time | amount × racers, held at publish; anything unclaimed comes back when the challenge closes |
+| ⭐ **XP boost** | 1.5× or 2× racer XP on the challenge | a charge per racer covered, paid up front and destroyed. Level-ups pay truguts, so extra XP is indirectly minted money; the charge is set above what it pulls forward, as with the Training Program (§9.6) |
+| 🎁 **Item prize** | one item from the sponsor's own inventory, to the fastest time when the challenge closes | the item |
+
+- **No bonus is allowed.** Every submission still pays the investors' cut, so a bare opening is
+  cheap advertising.
+- **The bounty is outside the cut.** Rent is taken from what the racer won on the challenge, not
+  from the bounty, so a sponsor can't take back a slice of its own bonus.
+- **Moving truguts is fine.** A bounty can pay friends or alts; that's the sponsor's own money.
+- **Why it pays:** the median payout per run is 📀40.1M (§1.3), so the investors' 10% from a
+  handful of strong racers can be worth far more than the bounty that drew them. A cheap sponsor
+  gets little; a generous one sees a bump. Choosing the deed and the bonus is the skill.
+- **The tension:** everyone who races a Grand Opening can then invest in it (§5.2). A popular
+  opening draws rivals — and pays a holder with *Sorry About the Mess* when they buy in (§8).
+- For a sponsor's signed racers, an opening is also a training camp (§9.6).
 
 ### 5.5 Outbid alerts
 
@@ -814,15 +835,21 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   out of what would have been destroyed (§8).
 
 **3c — Grand Openings.**
-- The shop's *Sponsor Challenge* stops rolling random challenges and loses its 23-hour cooldown.
-  *Grand Opening* lists the challenges you control; pick one, pay its circuit price (destroyed),
-  and it's published as an open challenge with its title and the Ace's time — today's publish flow.
+- The shop's *Sponsor Challenge* stops rolling random challenges, loses its 23-hour cooldown and its
+  price. *Grand Opening* lists the challenges you control; pick one, pick a bonus or none, and it's
+  published free as an open challenge with its title and the Ace's time — today's publish flow.
+- Bonuses (§5.4): the bounty is held at publish (`challenges/{id}/bonus`), paid in the submit
+  flow after the cut, and the rest refunded by the minute task that unpins expired openings. The XP
+  boost multiplies racer XP in `challengeProgression` and is charged up front. The item prize
+  leaves the sponsor's inventory at publish and goes to the fastest time at close, or back if
+  nobody raced. Each bonus gets a line on the card and on the winner's receipt.
 - Existing published open challenges keep paying under the new split.
 
 **Open before building:**
 1. **Which times open a challenge to investing** — only times set after launch, any time ever, or
    times from a recent window (say the last 90 days).
-2. **Grand Openings** — keep as designed, change the price, or cut them.
+2. **Grand Openings** — the XP boost's charge per racer, and whether to limit how many openings a
+   syndicate can have live at once, now that publishing is free.
 3. **Card wording for investors who don't control** — "Controlled by" on every line (as shipped),
    or "Controlled by" for the controller and "Backed by" for the rest.
 4. **The numbers** — 📀1,000 minimum, the Ace's 20%.
@@ -932,7 +959,8 @@ so the earlier stages don't close it off.
 - Garages: +0.375% per other controlled variant of the same racer and track, capped at 25%.
 - No rent on the Challenge of the Day or below level 5.
 - *Sorry About the Mess* is a cut of rivals' investments.
-- The shop item becomes Grand Opening.
+- The shop item becomes Grand Opening: free to publish, with one optional bonus — a trugut bounty,
+  an XP boost or an item prize — paid by the sponsor. Bounties may move truguts between players.
 - Contracts are a fee up front, a take and a quota of races or days. Level 5+; minimum fee 1.25×
   the expected take; take 5–25% of all random challenge winnings, after every multiplier; a daily
   minimum on days quotas that defaults to the racer's average and scales the minimum fee; optional
