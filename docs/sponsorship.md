@@ -649,7 +649,8 @@ Controlled by 📢 Hutt & Sons (11.2%)
 Backed by 🛸 Your Syndicate ⚡ (6.3%)
 ```
 The biggest investor reads "Controlled by", every other investor "Backed by". The Ace's run carries
-⚡ on the leaderboard the way the sponsor's run carries 📢 today, so the card doesn't repeat the time.
+its syndicate's emoji on the leaderboard, so the card doesn't repeat the time. ⚡ is only beside the
+syndicate's name in these lines.
 
 **Receipt** — one line per syndicate paid, with its cut:
 ```
@@ -856,8 +857,8 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 - Titles move to `deeds/{id}/title`, set by the controller; the migration copies each deed's
   newest record title.
 - Card and receipt: "Controlled by" for the controller first, "Backed by" for the rest (stage 2
-  shipped "Controlled by" on every line), the Ace marked ⚡ with its larger cut, ⚡ on the Ace's run
-  on the board. The challenge's page in `/syndicates` shows control, the Ace and its time.
+  shipped "Controlled by" on every line), the Ace marked ⚡ with its larger cut, and the
+  syndicate's emoji on the Ace's run on the board. The challenge's page in `/syndicates` shows control, the Ace and its time.
 - `bankroller_clan` counts challenges controlled; whoever already earned it keeps it.
 - A run saves who it paid and at what cut (`earnings/{member}/rent_shares`), so its receipt doesn't
   change when stakes or the Ace do. A run that takes the Ace counts straight away.

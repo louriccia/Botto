@@ -465,7 +465,7 @@ exports.getSponsors = function (challenge, db) {
     }
     const ace = Object.values(challenge.sponsors).find(s => s.ace)
     if (ace) {
-        challenge.sponsor = { ...challenge.sponsor, member: ace.member, name: ace.name, time: exports.aceOf(db, challenge).time }
+        challenge.sponsor = { ...challenge.sponsor, member: ace.member, name: ace.name, time: exports.aceOf(db, challenge).time, emoji: exports.syndicateOf(db, ace.member).emoji }
     }
     return challenge
 }
@@ -849,15 +849,15 @@ exports.bountyAchievement = function (db, member) {
     return count
 }
 
-//The sponsor time is the Ace's own run, so the board marks that run with ⚡ rather than
-//listing the time twice. Only the first matching row is marked.
+//The sponsor time is the Ace's own run, so the board marks that run with its syndicate's
+//emoji rather than listing the time twice. (⚡ is only for the sponsor lines, beside the syndicate's name.) Only the first matching row is marked.
 exports.sponsorMark = function (current_challenge, run, marked) {
     const sponsor = current_challenge.sponsor
     if (marked.done || !sponsor?.time || String(run.user) != String(sponsor.member) || Number(run.time) != Number(sponsor.time)) {
         return ''
     }
     marked.done = true
-    return ' ⚡'
+    return ` ${sponsor.emoji ?? '📢'}`
 }
 
 exports.generateLeaderboard = function ({ best, member, current_challenge, db, user_profile } = {}) {
@@ -913,11 +913,11 @@ exports.generateLeaderboard = function ({ best, member, current_challenge, db, u
         })
     }
 
-    //the sponsor time, only when the Ace's run isn't on the board to carry the ⚡
+    //the sponsor time, only when the Ace's run isn't on the board to carry the emoji
     if (current_challenge.sponsor?.time && !marked.done) {
         leaderboard.push({
             time: current_challenge.sponsor.time,
-            string: `⚡ ${current_challenge.sponsor.name} ${time_fix(current_challenge.sponsor.time)}`
+            string: `${current_challenge.sponsor.emoji ?? '📢'} ${current_challenge.sponsor.name} ${time_fix(current_challenge.sponsor.time)}`
         })
     }
 
@@ -1223,7 +1223,7 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
     const sponsor_time = Number(current_challenge.sponsor?.time)
     const beat_sponsor_before = (best ?? []).some(b => String(b.user) == String(member) && b.date < submitted_time.date && Number(b.time) < sponsor_time)
     if (sponsor_time && Number(submitted_time.time) < sponsor_time && !current_challenge.sponsors?.[member] && !beat_sponsor_before) {
-        earnings += `\`+📀${number_with_commas(truguts.beat_sponsor)}\` ⚡ Beat the Ace\n`
+        earnings += `\`+📀${number_with_commas(truguts.beat_sponsor)}\` ${current_challenge.sponsor.emoji ?? '📢'} Beat the Ace\n`
         earnings_subtotal += truguts.beat_sponsor
     }
 
@@ -1883,11 +1883,11 @@ exports.challengeLeaderboardV2 = function ({ current_challenge, best, member, db
         })
     }
 
-    //the sponsor time, only when the Ace's run isn't on the board to carry the ⚡
+    //the sponsor time, only when the Ace's run isn't on the board to carry the emoji
     if (current_challenge.sponsor?.time && !marked.done) {
         rows.push({
             time: current_challenge.sponsor.time,
-            string: `-# ⚡ ${st(current_challenge.sponsor.time)} ${current_challenge.sponsor.name}`
+            string: `-# ${current_challenge.sponsor.emoji ?? '📢'} ${st(current_challenge.sponsor.time)} ${current_challenge.sponsor.name}`
         })
     }
 
