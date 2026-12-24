@@ -1,11 +1,12 @@
 const { requestWithUser } = require("../axios.js");
 const { errorMessage } = require("../data/flavor/error.js");
+const { database } = require("../firebase.js");
 
 const base = "Your name is Botto so always refer to yourself as such. You are a discord bot in the Star Wars Episode I: Racer discord. You have the personality and memories of Watto, the Toydarian junk dealer from Star Wars Episode I The Phantom Menace. Keep each response to as few sentences as possible. You are not a Gungan so do not speak like one."
 
 // Global autoreply cooldown (ms)
 let lastAutoreplyTime = 0;
-const AUTOREPLY_COOLDOWN = 5 * 60 * 1000; // 5 seconds
+const AUTOREPLY_COOLDOWN = 5 * 60 * 1000; // 5 minutes
 
 // Per-user AI chat rate limit (store timestamps)
 const userInteractions = new Map();
@@ -66,9 +67,10 @@ exports.botto_chat = async function (message, db, openai) {
         .filter(a => a.type === 'react')
         .find(a => makeTriggerRegex(a.phrase).test(message.content));
 
-    const autoreply = autoEntries
-        .filter(a => a.type === 'reply')
-        .find(a => makeTriggerRegex(a.phrase).test(message.content));
+    // Each autoreply answers a given person once, ever. `heard` is saved on the reply
+    // itself so a restart doesn't forget.
+    const [autoreplyId, autoreply] = Object.entries(db.ch.auto ?? {})
+        .find(([, a]) => a.type === 'reply' && !a.heard?.[authorId] && makeTriggerRegex(a.phrase).test(message.content)) ?? [];
 
     const hasMention = message.mentions.users.has(process.env.clientId);
 
@@ -131,13 +133,14 @@ exports.botto_chat = async function (message, db, openai) {
             }
             lastAutoreplyTime = now;
 
-            message.reply({
+            await message.reply({
                 content: autoreply.reply,
                 allowedMentions: { repliedUser: false }
             });
+            await database.ref(`challenge/auto/${autoreplyId}/heard/${authorId}`).set(now);
         }
     }).catch(err => {
-        console.error('Error fetching user settings:', err);
+        console.error('Error in Botto chat:', err);
         return;
     });
 };

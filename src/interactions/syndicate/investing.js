@@ -87,19 +87,16 @@ exports.previewInvestment = function ({ db, setup, member, amount }) {
 
 // Record an investment: the stake, the ledger entry, any Sorry About the Mess cuts, a syndicate if
 // they have none, and the truguts spent, all in one write, so none of it can land without the rest.
-// `paid` means the caller has charged for it already (the shop does).
 const inFlight = new Set();
-exports.invest = async function ({ client, database, db, setup, member, user_key, name, amount, paid = false }) {
+exports.invest = async function ({ client, database, db, setup, member, user_key, name, amount }) {
     member = String(member);
     const id = deedId(setup);
     if (!id || !Number.isSafeInteger(amount) || amount <= 0) return { error: 'amount' };
     const profile = db.user[user_key]?.random;
-    if (!paid) {
-        if (amount < truguts.invest_min) return { error: 'minimum' };
-        if (!exports.canInvest(db, member, setup)) return { error: 'unraced' };
-        if (!(profile.truguts_earned - profile.truguts_spent >= amount)) return { error: 'funds' };
-    }
-    if (!paid && inFlight.has(member)) return { error: 'busy' }; // already charged for: never dropped
+    if (amount < truguts.invest_min) return { error: 'minimum' };
+    if (!exports.canInvest(db, member, setup)) return { error: 'unraced' };
+    if (!(profile.truguts_earned - profile.truguts_spent >= amount)) return { error: 'funds' };
+    if (inFlight.has(member)) return { error: 'busy' };
     inFlight.add(member);
     try {
         const cuts = exports.messCuts({ db, setup, member, amount });
@@ -127,10 +124,8 @@ exports.invest = async function ({ client, database, db, setup, member, user_key
         if (!profile?.syndicate?.name) {
             update[`users/${user_key}/random/syndicate`] = { name: defaultSyndicateName(name, db), emoji: '📢', motto: '', founded: now };
         }
-        if (!paid) {
-            update[`users/${user_key}/random/truguts_spent`] = add(amount);
-            update[`users/${user_key}/random/purchases/${database.ref('users').push().key}`] = { date: now, purchased_item: 'investment', selection: id, amount };
-        }
+        update[`users/${user_key}/random/truguts_spent`] = add(amount);
+        update[`users/${user_key}/random/purchases/${database.ref('users').push().key}`] = { date: now, purchased_item: 'investment', selection: id, amount };
         await database.ref().update(update);
         // a post that fails must never look like an investment that did
         if (lead && lead != member && leadSponsor(db, setup) == member) {

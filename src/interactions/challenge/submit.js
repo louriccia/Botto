@@ -4,7 +4,8 @@ const { items } = require('../../data/challenge/item.js')
 const { raritysymbols } = require('../../data/challenge/rarity.js')
 
 const { EmbedBuilder } = require('discord.js');
-const { time_to_seconds } = require('../../generic.js');
+const { time_to_seconds, big_number } = require('../../generic.js');
+const { opening_bonuses, racerBonus } = require('../../data/challenge/opening.js');
 const { achievement_data } = require('../../data/challenge/achievement.js');
 const { swe1r_guild, test_guild } = require('../../data/discord/guild.js');
 const { WhyNobodyBuy } = require('../../data/discord/emoji.js');
@@ -144,6 +145,10 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         submissiondata.hunt = user_profile.hunt.bonus
     }
 
+    //what a Grand Opening gives this racer, if it's one and they didn't open it
+    const bonus = racerBonus(current_challenge, member_id)
+    const xp_boost = bonus == 'xp' ? 2 : 1
+
     //items only drop on unplayed challenges -- check for a prior time on this
     //configuration before the new submission is logged
     const already_played = getBest(db, current_challenge).some(b => b.user == member_id)
@@ -214,10 +219,10 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
 
     user_profile = manageTruguts({ user_profile, profile_ref, transaction: 'd', amount: winnings.earnings })
 
-    //award item (only the first time a configuration is played)
+    //award item (only the first time a configuration is played, or for a Grand Opening's boost)
     let eitem = null
-    if (!already_played) {
-        let earned_item = randomChallengeItem({ user_profile, profile_ref, current_challenge, db, member_id })
+    if (!already_played || bonus == 'item') {
+        let earned_item = randomChallengeItem({ user_profile, profile_ref, current_challenge, db, member_id, rarity_up: bonus == 'item' ? 1 : 0 })
         eitem = { id: earned_item.id, challenge: interaction.message.id, date: Date.now() }
         if (earned_item.upgrade) {
             eitem = { ...eitem, health: earned_item.health, upgrade: earned_item.upgrade }
@@ -328,7 +333,7 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
     if (user_profile.progression) {
         let progression = JSON.parse(JSON.stringify(user_profile.progression))
         let player_level = playerLevel(user_profile.progression).level
-        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile })
+        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile, xp_boost })
         let level = convertLevel(user_profile.progression[progress.racer]).level
         progression[progress.racer] += progress.points
         let new_player_level = playerLevel(progression)
@@ -379,12 +384,21 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         interaction.editReply(submit_reply)
     } else {
         editMessage(interaction.client, current_challenge.channel, current_challenge.message, submit_reply)
-        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile })
+        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile, xp_boost })
         const receiptEmbed = new EmbedBuilder()
             .addFields({ name: 'Winnings', value: winnings.receipt, inline: true })
             .setFooter({ text: `Truguts: 📀${currentTruguts(user_profile)}` })
             //the summary names the racer itself
             .addFields({ name: 'Experience', value: fitField(progress.summary), inline: true })
+
+        const { pot } = opening_bonuses[bonus] ?? {}
+        if (bonus && bonus !== 'none') {
+            const line = {
+                item: 'Your item is one rarity up.',
+                xp: 'You earned double racer XP.',
+            }[bonus] ?? `You're in for an even share of the 📀${big_number(pot)} pot, paid <t:${Math.round(current_challenge.created / 1000) + 24 * 60 * 60}:R>.`
+            receiptEmbed.addFields({ name: '🎉 Grand Opening', value: line, inline: false })
+        }
 
         if (![undefined, ""].includes(eitem?.id)) {
             //merge the instance over the base definition so the receipt shows the rolled health, not the stock 100%

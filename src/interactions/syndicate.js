@@ -49,7 +49,7 @@ const EMOJI = /^(<a?:\w{2,32}:\d{17,20}>|\p{Regional_Indicator}{2}|[0-9#*]️?�
 const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy} ${title}`).setDescription(desc).setColor('#ED4245');
 
 const HELP = [
-    `**1.** Race a challenge, and you can invest in it with 📢 **Sponsor** on its card: any amount from ${tg(truguts.invest_min)}, spent for good. The 🛒 shop also sells sponsorships of random challenges.`,
+    `**1.** Race a challenge, and you can invest in it with 📢 **Sponsor** on its card: any amount from ${tg(truguts.invest_min)}, spent for good. If you control it, you can hold its 🎉 **Grand Opening** from the 🛒 shop.`,
     `**2.** Whenever someone else races that exact challenge, its investors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** by how much each invested. It comes out of their winnings, never on top.`,
     `**3.** The fastest investor is the **Ace** ⏱️. The Ace takes **${Math.round(truguts.sponsor_ace * 100)}%** of those earnings off the top, and sets the time to beat: racers who beat it get a bonus, once each.`,
     '**4.** Whoever invested the most **controls** the challenge and names it. Nobody earns on the Challenge of the Day, from players below level 5, or from their own runs.',
@@ -59,7 +59,7 @@ const HELP = [
 function helpEmbed() {
     return new EmbedBuilder()
         .setTitle('📢 How sponsoring works')
-        .setDescription(HELP + '\n\n-# Coming next: Grand Openings, Garages, and signing racers to contracts.')
+        .setDescription(HELP + '\n\n-# Coming next: Garages, and signing racers to contracts.')
         .setColor(COLOR);
 }
 

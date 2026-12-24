@@ -8,8 +8,8 @@ were built to pay sponsors truguts that nobody paid in. This replaces them with 
 that invest in **deeds** to exact challenge setups and sign **racers** to contracts, where every
 trugut a sponsor earns is one somebody else spent.
 
-**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49); stage 3b shipped 2026-12-23.**
-Everything past stage 3b (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
+**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49); stage 3b shipped 2026-12-23 (PR #50); stage 3c shipped 2026-12-24.**
+Everything past stage 3c (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
 called out where they appear.
 
 ---
@@ -880,7 +880,11 @@ shares the live database.
 - *Sorry About the Mess* pays holders with the effect 10% × their share of each rival investment,
   out of what would have been destroyed (§8).
 
-**3c — Grand Openings.**
+**3c — Grand Openings.** **Shipped 2026-12-24.** The bonuses and fees are in `src/data/challenge/opening.js`,
+the limit and pot payouts in `src/interactions/syndicate/opening.js`, and the shop item in
+`shop/grandopening.js`. The old random sponsorship (`shop/sponsorchallenge.js`, `sponsor.js`) is gone. When
+a pot is paid, the card says so; nothing is posted.
+
 - The shop's *Sponsor Challenge* stops rolling random challenges and loses its price. It keeps
   its 23-hour limit, counted from the syndicate's last opening. *Grand Opening* is two selects: the syndicate's 25 most recently invested-in challenges
   that it controls (newest investment first, from the `invest` ledger entries), then the bonus, each option labelled
