@@ -42,7 +42,7 @@ const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy}
 const HELP = [
     '**1.** Sponsor a challenge from the 🛒 shop: pick a circuit, and you get a random challenge to sponsor.',
     `**2.** Whenever someone else races that exact challenge, its investors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** by how much each invested. It comes out of their winnings, never on top.`,
-    `**3.** The fastest investor is the **Ace** ⚡. The Ace takes **${Math.round(truguts.sponsor_ace * 100)}%** of those earnings off the top, and sets the time to beat: racers who beat it get a bonus, once each.`,
+    `**3.** The fastest investor is the **Ace** ⏱️. The Ace takes **${Math.round(truguts.sponsor_ace * 100)}%** of those earnings off the top, and sets the time to beat: racers who beat it get a bonus, once each.`,
     '**4.** Whoever invested the most **controls** the challenge and names it. Nobody earns on the Challenge of the Day, from players below level 5, or from their own runs.',
     '**5.** Your sponsorships are held through your **syndicate**. Name it, and give it an emoji and a motto, with ⚙️ in `/syndicates`.',
 ].join('\n');
@@ -171,7 +171,7 @@ function setupSelect(db, member_id, holdings) {
         .setPlaceholder(holdings.length > 25 ? `Top 25 of ${holdings.length} sponsored challenges, by earnings` : `${plural(holdings.length, 'sponsored challenge')}, by earnings`)
         .addOptions(holdings.slice(0, 25).map(h => ({
             label: (h.deed.title?.trim() || challengeName(h.deed)).slice(0, 100),
-            description: `${tg(h.earned)} earned · ${Math.round(h.share * 100)}% invested${h.lead ? ' · controls it' : ''}${h.ace ? ' · Ace ⚡' : ''}`.slice(0, 100),
+            description: `${tg(h.earned)} earned · ${Math.round(h.share * 100)}% invested${h.lead ? ' · controls it' : ''}${h.ace ? ' · Ace ⏱️' : ''}`.slice(0, 100),
             value: h.id,
         }))));
 }
@@ -217,7 +217,7 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
                 value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days`,
                 inline: false,
             },
-            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⚡ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
+            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⏱️ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
         );
 
     return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), buttonRow(member_id)] };
@@ -237,7 +237,7 @@ function setupView(db, id) {
 
     const sponsorLines = holders.map(h => {
         const s = syndicateOf(db, h.id);
-        return `${h.controls ? 'Controlled' : 'Backed'} by ${s.emoji} **${s.name}**${h.ace ? ' ⚡' : ''} (${cutText(truguts.sponsor_rent * 100 * h.weight)}) · ${tg(h.stake)} invested, ${Math.round(h.stake / total * 100)}%`;
+        return `${h.controls ? 'Controlled' : 'Backed'} by ${s.emoji} **${s.name}**${h.ace ? ' ⏱️' : ''} (${cutText(truguts.sponsor_rent * 100 * h.weight)}) · ${tg(h.stake)} invested, ${Math.round(h.stake / total * 100)}%`;
     });
 
     const embed = new EmbedBuilder()
@@ -247,7 +247,7 @@ function setupView(db, id) {
         .addFields(
             { name: 'Investors', value: sponsorLines.join('\n').slice(0, 1024) || 'None', inline: false },
             { name: 'Earnings', value: `${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} in all · ${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here, none on the daily or below level 5`, inline: false },
-            { name: 'Ace ⚡', value: ace ? `${syndicateOf(db, ace.member).emoji} **${syndicateOf(db, ace.member).name}**, \`${time_fix(ace.time)}\`` : 'Nobody yet: an investor has to race it', inline: true },
+            { name: 'Ace ⏱️', value: ace ? `${syndicateOf(db, ace.member).emoji} **${syndicateOf(db, ace.member).name}**, \`${time_fix(ace.time)}\`` : 'Nobody yet: an investor has to race it', inline: true },
             { name: 'Last 30 days', value: `${plural(runs30.length, 'run')} · ${tg(entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + Number(e.amount), 0))} earned`, inline: true },
         );
     return { embeds: [embed] };

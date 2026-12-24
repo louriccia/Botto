@@ -692,13 +692,13 @@ exports.getPredictors = function (current_challenge) {
 }
 
 //The card's sponsor lines: who controls this setup, then who else backs it, each with its cut of
-//what racers win here and ⚡ on the Ace. The daily pays no sponsors, so there they're struck through.
+//what racers win here and ⏱️ on the Ace. The daily pays no sponsors, so there they're struck through.
 exports.getSponsorsString = function (current_challenge, db) {
     const daily = current_challenge.type == 'cotd'
     return exports.sponsorHolders({ current_challenge, db })
         .map(h => {
             const syn = exports.syndicateOf(db, h.id)
-            const line = `${h.controls ? 'Controlled' : 'Backed'} by ${syn.emoji} **${syn.name}**${h.ace ? ' ⚡' : ''} (${exports.cutText(truguts.sponsor_rent * 100 * h.weight)})`
+            const line = `${h.controls ? 'Controlled' : 'Backed'} by ${syn.emoji} **${syn.name}**${h.ace ? ' ⏱️' : ''} (${exports.cutText(truguts.sponsor_rent * 100 * h.weight)})`
             return daily ? `~~${line}~~` : line
         })
         .join('\n')
@@ -850,7 +850,7 @@ exports.bountyAchievement = function (db, member) {
 }
 
 //The sponsor time is the Ace's own run, so the board marks that run with its syndicate's
-//emoji rather than listing the time twice. (⚡ is only for the sponsor lines, beside the syndicate's name.) Only the first matching row is marked.
+//emoji rather than listing the time twice. (⏱️ is only for the sponsor lines, beside the syndicate's name.) Only the first matching row is marked.
 exports.sponsorMark = function (current_challenge, run, marked) {
     const sponsor = current_challenge.sponsor
     if (marked.done || !sponsor?.time || String(run.user) != String(sponsor.member) || Number(run.time) != Number(sponsor.time)) {
