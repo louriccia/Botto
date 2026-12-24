@@ -223,9 +223,7 @@ included. It's carved out of the same rent, so racers pay nothing extra.
 - **A syndicate's times** are its founder's and those of every racer it has under contract, for
   the term (with one exception, §9.9).
 - **Skill counters money.** Buying control doesn't buy the Ace — but signing fast racers can.
-- **The Ace changes** whenever an investing syndicate's racer posts a faster time, with an alert:
-  *"Hutt & Sons took Ace on Anakin on Boonta Training, 3 laps, mirrored — Kiro, 1:02.345, 0.4s
-  faster than you."*
+- **The Ace changes** whenever an investing syndicate's racer posts a faster time. Nothing is posted about it.
 - **The Ace's time is the deed's sponsor time.** Racers chase the fastest time among the
   investors; beating it pays `beat_sponsor` once per racer per deed. The typed *Custom Time* field
   goes away. No time among the investors means no sponsor time.
@@ -294,11 +292,11 @@ doesn't matter to the economy.
   opening draws rivals — and pays a holder with *Sorry About the Mess* when they buy in (§8).
 - For a sponsor's signed racers, an opening is also a training camp (§9.6).
 
-### 5.5 Rival posts
+### 5.5 Takeover posts
 
-When someone invests in a challenge another syndicate holds, or takes its Ace, the bot posts one short
-line in #bottos-junkyard: *"Hutt & Sons invested 📀20k in Anakin on Boonta Training and took control from
-Pod Pals"*. No DMs and no pings.
+When control of a challenge changes hands, the bot posts one short line in #bottos-junkyard: *"Hutt & Sons
+took control of Anakin on Boonta Training from Pod Pals with a 📀20,000 investment"*. No DMs, no pings, and
+nothing for investments that don't change control or for a new Ace.
 
 ---
 
@@ -591,7 +589,7 @@ disabled by an operator-precedence bug; stage 0 fixes it.
 
 **Guards**
 
-- **Outbid-alert spam** — each alert already costs 📀1,000, and nobody is pinged (§5.5).
+- **Takeover-post spam** — each post costs more than the last leader invested, and nobody is pinged (§5.5).
 - **Contracts as a gift pipe** — the fee has a floor but no ceiling, so any syndicate can move any
   amount to any racer at level 5+. **Open:** accept it, or cap fees at about 3× the minimum.
 - **Fees as free loans** — without a cost to repaying slowly, a racer could fall short and repay a
@@ -749,7 +747,7 @@ who improve before a tycoon outbids them. Scouting early is a small syndicate's 
 | Newcomer, Casual | Rent eating their winnings | 25% cap, rate shown up front, rent-free daily, no rent below level 5 |
 | Up-and-comer | Signing away their growth | Short quotas, the minimum fee, the lifetime column of the scouting report |
 | Ace hunter | A whale buying their deeds out from under them | Control can be bought; the Ace can't |
-| Collector | A raider taking one deed from their Garage | *Sorry About the Mess*, rival posts, topping up any time |
+| Collector | A raider taking one deed from their Garage | *Sorry About the Mess*, takeover posts, topping up any time |
 | Tycoon | A racer who signs and coasts | The quota and shortfall repayment; the daily minimum; the take |
 | Everyone | A whale clicking through setups | Having to race a deed before investing |
 
@@ -836,7 +834,7 @@ because every sponsorship of a setup costs its circuit's price.
 
 ### Stage 3 — Investing · **planned**
 The race-to-invest rule and the 📢 Sponsor button, stakes and control, the Ace and its sponsor time,
-Grand Openings in the shop, rival posts, *Sorry About the Mess*. Rent splits by stake. The
+Grand Openings in the shop, takeover posts, *Sorry About the Mess*. Rent splits by stake. The
 📢 Sponsor preview calculator and the challenge's page ship with it — they're what makes investing
 readable, not a finishing touch (§11).
 
@@ -869,7 +867,7 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 
 **3b — Investing.** Built, not deployed. In `src/interactions/syndicate/investing.js`; the screens are in
 `syndicate.js`. `truguts.invest_launch` must be set to the moment it ships. The controller can also
-rename a challenge from its page. The test bot posts rival lines (§5.5) to its own channel, because it
+rename a challenge from its page. The test bot posts takeovers (§5.5) to its own channel, because it
 shares the live database.
 
 - `INVEST_LAUNCH` timestamp; `canInvest(db, member, deedId)`: a time on the deed by one of the
@@ -878,7 +876,7 @@ shares the live database.
   opens the preview (§11.3); an amount modal (📀1,000 minimum); a confirm step that says the
   truguts are spent for good, every time. Writes the stake, an `invest` ledger entry and the
   trugut spend in one update. Starts a syndicate if the player has none.
-- One line in #bottos-junkyard when a rival invests or takes the Ace (§5.5).
+- One line in #bottos-junkyard when control changes hands (§5.5).
 - *Sorry About the Mess* pays holders with the effect 10% × their share of each rival investment,
   out of what would have been destroyed (§8).
 

@@ -1,5 +1,5 @@
 // Investing in a challenge (docs/sponsorship.md §5, §8): who may, what it would change, the write,
-// and the posts it sets off. The screens are in ../syndicate.js.
+// and the post when control changes hands. The screens are in ../syndicate.js.
 
 const { ServerValue } = require('firebase-admin').database;
 const { MessageFlags, escapeMarkdown } = require('discord.js');
@@ -7,7 +7,7 @@ const { testing } = require('../../../config.js');
 const { channels, test_channel } = require('../../data/discord/channel.js');
 const { postMessage } = require('../../discord.js');
 const { truguts } = require('../../data/challenge/trugut.js');
-const { number_with_commas, time_fix } = require('../../generic.js');
+const { number_with_commas } = require('../../generic.js');
 const { deedId, setupName, syndicateOf, defaultSyndicateName, sponsorHolders, aceOf, leadSponsor, bestTimesByDeed } = require('../challenge/functions.js');
 
 const junkyard_channel = channels.find(c => c.name == 'bottos-junkyard').id;
@@ -103,7 +103,6 @@ exports.invest = async function ({ client, database, db, setup, member, user_key
     inFlight.add(member);
     try {
         const cuts = exports.messCuts({ db, setup, member, amount });
-        const rivals = sponsorHolders({ current_challenge: setup, db }).some(h => h.id != member);
         const lead = leadSponsor(db, setup);
         const add = ServerValue.increment;
         const now = Date.now();
@@ -133,10 +132,9 @@ exports.invest = async function ({ client, database, db, setup, member, user_key
             update[`users/${user_key}/random/purchases/${database.ref('users').push().key}`] = { date: now, purchased_item: 'investment', selection: id, amount };
         }
         await database.ref().update(update);
-        // only when it's a rival's challenge. A post that fails must never look like an investment that did.
-        if (rivals) {
-            const took = lead != member && leadSponsor(db, setup) == member;
-            await post(client, `${synd(db, member)} invested ${tg(amount)} in ${exports.nameOf(db.ch.deeds[id])}${took ? ` and took control from ${synd(db, lead)}` : ''}`)
+        // a post that fails must never look like an investment that did
+        if (lead && lead != member && leadSponsor(db, setup) == member) {
+            await post(client, `${synd(db, member)} took control of ${exports.nameOf(db.ch.deeds[id])} from ${synd(db, lead)} with a ${tg(amount)} investment`)
                 .catch(err => console.error('[investing] post failed:', err?.message ?? err));
         }
         return { cuts };
@@ -145,7 +143,7 @@ exports.invest = async function ({ client, database, db, setup, member, user_key
     }
 };
 
-// ---- posts
+// ---- the post when control changes hands
 
 // One short line in #bottos-junkyard, with no ping. The local test bot shares the live database, so it
 // posts to its own channel instead.
@@ -153,10 +151,3 @@ const post = (client, content) => postMessage(client, testing ? test_channel : j
     content, allowedMentions: { parse: [] }, flags: MessageFlags.SuppressNotifications,
 });
 const synd = (db, member) => { const s = syndicateOf(db, member); return `${s.emoji} **${s.name}**` };
-
-// A run just went in: say so if it took the Ace from somebody. `before` is aceOf() from before it.
-exports.aceAlert = async function ({ client, db, setup, before }) {
-    const after = aceOf(db, setup);
-    if (!before || !after || before.member == after.member || !(after.time < before.time)) return;
-    await post(client, `⏱️ ${synd(db, after.member)} took the Ace from ${synd(db, before.member)} on ${exports.nameOf(db.ch.deeds[deedId(setup)])} with \`${time_fix(after.time)}\``);
-};
