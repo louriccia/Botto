@@ -2116,7 +2116,8 @@ exports.challengeRows = function (current_challenge, user_profile, db, perks = n
     const id = exports.deedId(current_challenge)
     //a race from before investing opened doesn't open its challenge
     if (!id || !current_challenge.submissions || !(current_challenge.created >= truguts.invest_launch)) {
-        return [row]
+        //Discord refuses an empty row, which is what a closed challenge nobody raced has
+        return row.components.length ? [row] : []
     }
     const sponsor = new ButtonBuilder()
         .setCustomId(`syndicate_invest_${id}`)
