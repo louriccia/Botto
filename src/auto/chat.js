@@ -1,6 +1,7 @@
 const { requestWithUser } = require("../axios.js");
 const { errorMessage } = require("../data/flavor/error.js");
 const { database } = require("../firebase.js");
+const { repliesCollected } = require("./replies.js");
 
 const base = "Your name is Botto so always refer to yourself as such. You are a discord bot in the Star Wars Episode I: Racer discord. You have the personality and memories of Watto, the Toydarian junk dealer from Star Wars Episode I The Phantom Menace. Keep each response to as few sentences as possible. You are not a Gungan so do not speak like one."
 
@@ -133,8 +134,9 @@ exports.botto_chat = async function (message, db, openai) {
             }
             lastAutoreplyTime = now;
 
+            const { count, total } = repliesCollected(db, authorId);
             await message.reply({
-                content: autoreply.reply,
+                content: `${autoreply.reply}\n-# 💬 ${count + 1}/${total}`,
                 allowedMentions: { repliedUser: false }
             });
             await database.ref(`challenge/auto/${autoreplyId}/heard/${authorId}`).set(now);

@@ -277,7 +277,11 @@ client.once(Events.ClientReady, async () => {
     client.matchCacheHydrated = false
     const hydrateMatches = async (attempt = 1) => {
         try {
-            const res = await axiosClient.get('/matches', { timeout: 30_000 })
+            // Unfinished matches only: the full list is 22MB and holds up botto-api for ~40s
+            const res = await axiosClient.get('/matches', {
+                params: { status_in: '0,1,2,3,4,5', _limit: 100, _sort: 'displayDate', _order: 'desc' },
+                timeout: 30_000,
+            })
             const matches = res.data?.data ?? []
             let count = 0
             for (const m of matches) {
@@ -289,7 +293,7 @@ client.once(Events.ClientReady, async () => {
             console.log(`[startup] hydrated ${count} active matches (attempt ${attempt})`)
             // Prime the play-side matches cache so the first "Change Match" click after
             // restart doesn't pay the cold-start API cost re-fetching this same list.
-            client.matchesListCache = { matches, expiresAt: Date.now() + 10_000 }
+            client.matchesListCache = { matches: matches.slice(0, 24), expiresAt: Date.now() + 10_000 }
             client.matchCacheHydrated = true
         } catch (err) {
             const willRetry = attempt < 5
