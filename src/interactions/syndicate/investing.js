@@ -1,15 +1,16 @@
 // Investing in a challenge (docs/sponsorship.md §5, §8): who may, what it would change, the write,
-// and the DMs it sets off. The screens are in ../syndicate.js.
+// and the posts it sets off. The screens are in ../syndicate.js.
 
 const { ServerValue } = require('firebase-admin').database;
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, escapeMarkdown } = require('discord.js');
+const { MessageFlags, escapeMarkdown } = require('discord.js');
 const { testing } = require('../../../config.js');
-const { dmUser } = require('../../cron/dmHelper.js');
+const { channels, test_channel } = require('../../data/discord/channel.js');
+const { postMessage } = require('../../discord.js');
 const { truguts } = require('../../data/challenge/trugut.js');
 const { number_with_commas, time_fix } = require('../../generic.js');
-const { deedId, setupName, syndicateOf, defaultSyndicateName, sponsorHolders, aceOf, cutText, showsSetting, bestTimesByDeed } = require('../challenge/functions.js');
+const { deedId, setupName, syndicateOf, defaultSyndicateName, sponsorHolders, aceOf, leadSponsor, bestTimesByDeed } = require('../challenge/functions.js');
 
-const ALERT_GAP = 60 * 60 * 1000; // one investment alert per challenge per hour, later ones folded in
+const junkyard_channel = channels.find(c => c.name == 'bottos-junkyard').id;
 const tg = v => `📀${number_with_commas(Math.round(Number(v) || 0))}`;
 
 // "20,000", "20k", "1.5m" -> a whole number of truguts, or null
@@ -102,7 +103,8 @@ exports.invest = async function ({ client, database, db, setup, member, user_key
     inFlight.add(member);
     try {
         const cuts = exports.messCuts({ db, setup, member, amount });
-        const others = sponsorHolders({ current_challenge: setup, db }).filter(h => h.id != member);
+        const rivals = sponsorHolders({ current_challenge: setup, db }).some(h => h.id != member);
+        const lead = leadSponsor(db, setup);
         const add = ServerValue.increment;
         const now = Date.now();
         const update = { [`challenge/deeds/${id}/stakes/${member}`]: add(amount) };
@@ -131,93 +133,30 @@ exports.invest = async function ({ client, database, db, setup, member, user_key
             update[`users/${user_key}/random/purchases/${database.ref('users').push().key}`] = { date: now, purchased_item: 'investment', selection: id, amount };
         }
         await database.ref().update(update);
-        // a DM that fails must never look like an investment that did
-        await alertInvestors({ client, database, db, id, investor: member, amount, others, cuts })
-            .catch(err => console.error('[investing] alerts failed:', err?.message ?? err));
+        // only when it's a rival's challenge. A post that fails must never look like an investment that did.
+        if (rivals) {
+            const took = lead != member && leadSponsor(db, setup) == member;
+            await post(client, `${synd(db, member)} invested ${tg(amount)} in ${exports.nameOf(db.ch.deeds[id])}${took ? ` and took control from ${synd(db, lead)}` : ''}`)
+                .catch(err => console.error('[investing] post failed:', err?.message ?? err));
+        }
         return { cuts };
     } finally {
         inFlight.delete(member);
     }
 };
 
-// ---- alerts
+// ---- posts
 
-// The local test bot shares the live database, so it must not message real players
-const dm = (client, member, payload, context) => {
-    if (testing) {
-        console.log(`[investing] test bot, DM to ${member} not sent: ${payload.content}`);
-        return true;
-    }
-    return dmUser(client, member, { ...payload, allowedMentions: { parse: [] } }, { context });
-};
-const wantsAlerts = (db, member) => showsSetting(Object.values(db.user ?? {}).find(u => u?.discordID == member)?.random, 'alerts');
-const alertButton = (id, label, emoji) => [new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`syndicate_invest_${id}`).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Secondary)
-)];
+// One short line in #bottos-junkyard, with no ping. The local test bot shares the live database, so it
+// posts to its own channel instead.
+const post = (client, content) => postMessage(client, testing ? test_channel : junkyard_channel, {
+    content, allowedMentions: { parse: [] }, flags: MessageFlags.SuppressNotifications,
+});
+const synd = (db, member) => { const s = syndicateOf(db, member); return `${s.emoji} **${s.name}**` };
 
-function investmentMessage(db, id, member, investors) {
-    const deed = db.ch.deeds[id];
-    const holders = sponsorHolders({ current_challenge: deed, db });
-    const total = holders.reduce((a, h) => a + h.stake, 0);
-    const mine = holders.find(h => h.id == member);
-    const lead = holders.find(h => h.controls);
-    const synd = m => { const s = syndicateOf(db, m); return `${s.emoji} **${s.name}**` };
-    const cut = Object.values(investors).reduce((a, i) => a + (Number(i.cut) || 0), 0);
-    return {
-        content: [
-            ...Object.entries(investors).map(([m, i]) => `${synd(m)} invested ${tg(i.amount)} in ${exports.nameOf(deed)}.`),
-            `Your syndicate now holds **${Math.round((mine?.stake ?? 0) / total * 100)}%** of it and earns **${cutText((mine?.weight ?? 0) * truguts.sponsor_rent * 100)}** of what racers win there. ${lead?.id == member ? 'You still control it.' : `${synd(lead.id)} controls it.`}`,
-            cut > 0 ? `*Sorry About the Mess* paid you ${tg(cut)}.` : null,
-        ].filter(Boolean).join('\n'),
-        components: alertButton(id, 'Top up', '📜'),
-    };
-}
-
-async function alertInvestors({ client, database, db, id, investor, amount, others, cuts }) {
-    const now = Date.now();
-    for (const h of others) {
-        if (!wantsAlerts(db, h.id)) continue;
-        const cut = cuts.find(c => c.id == h.id)?.amount ?? 0;
-        if (testing) { // and it must not mark a real alert as sent, either
-            dm(client, h.id, investmentMessage(db, id, h.id, { [investor]: { amount, cut } }), 'investment');
-            continue;
-        }
-        const ref = database.ref(`challenge/deeds/${id}/alerts/${h.id}`);
-        if (Number(db.ch.deeds?.[id]?.alerts?.[h.id]?.sent) > now - ALERT_GAP) {
-            await ref.child(`pending/${investor}`).update({ amount: ServerValue.increment(amount), cut: ServerValue.increment(cut) });
-        } else {
-            await ref.set({ sent: now });
-            await dm(client, h.id, investmentMessage(db, id, h.id, { [investor]: { amount, cut } }), 'investment');
-        }
-    }
-}
-
-// Every minute: send what was held back over the last hour, and clear alerts that are done with
-exports.flushAlerts = async function ({ client, database, db }) {
-    const now = Date.now();
-    for (const [id, deed] of Object.entries(db.ch.deeds ?? {})) {
-        for (const [member, alert] of Object.entries(deed?.alerts ?? {})) {
-            if (Number(alert.sent) > now - ALERT_GAP) continue;
-            const ref = database.ref(`challenge/deeds/${id}/alerts/${member}`);
-            if (!alert.pending) {
-                await ref.remove();
-                continue;
-            }
-            // marked sent first, so a slow DM can't be picked up again by the next minute
-            await ref.set({ sent: now });
-            if (wantsAlerts(db, member)) await dm(client, member, investmentMessage(db, id, member, alert.pending), 'investment');
-        }
-    }
-};
-
-// A run just went in: if it took the Ace from somebody, tell them. `before` is aceOf() from before it.
+// A run just went in: say so if it took the Ace from somebody. `before` is aceOf() from before it.
 exports.aceAlert = async function ({ client, db, setup, before }) {
     const after = aceOf(db, setup);
-    if (!before || !after || before.member == after.member || !(after.time < before.time) || !wantsAlerts(db, before.member)) return;
-    const s = syndicateOf(db, after.member);
-    const id = deedId(setup);
-    await dm(client, before.member, {
-        content: `⏱️ ${s.emoji} **${s.name}** took the Ace on ${exports.nameOf(db.ch.deeds[id])} with \`${time_fix(after.time)}\`, ${(before.time - after.time).toFixed(3)}s faster than you. They now take the Ace's ${Math.round(truguts.sponsor_ace * 100)}% of its earnings.`,
-        components: alertButton(id, 'See the challenge', '📜'),
-    }, 'ace');
+    if (!before || !after || before.member == after.member || !(after.time < before.time)) return;
+    await post(client, `⏱️ ${synd(db, after.member)} took the Ace from ${synd(db, before.member)} on ${exports.nameOf(db.ch.deeds[deedId(setup)])} with \`${time_fix(after.time)}\``);
 };

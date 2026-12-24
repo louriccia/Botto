@@ -8,7 +8,7 @@
 // Behind them:
 //   syndicate_save               (modal submit) -> validate and save the name, emoji and motto
 //   syndicate_reset_<memberId>   (button)       -> moderators: back to the default name
-//   syndicate_invest_<deedId>    (button)       -> a challenge's page: from its card, a DM, or /syndicates
+//   syndicate_invest_<deedId>    (button)       -> a challenge's page, from its card
 //   syndicate_page_<deedId>      (button)       -> the same page, back in place of a preview
 //   syndicate_amount_<deedId>    (button)       -> modal asking how much
 //   syndicate_preview_<deedId>   (modal submit) -> what that amount would change, with a confirm button
@@ -49,7 +49,7 @@ const EMOJI = /^(<a?:\w{2,32}:\d{17,20}>|\p{Regional_Indicator}{2}|[0-9#*]️?�
 const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy} ${title}`).setDescription(desc).setColor('#ED4245');
 
 const HELP = [
-    `**1.** Race a challenge, and you can invest in it with 📜 **Sponsor** on its card: any amount from ${tg(truguts.invest_min)}, spent for good. The 🛒 shop also sells sponsorships of random challenges.`,
+    `**1.** Race a challenge, and you can invest in it with 📢 **Sponsor** on its card: any amount from ${tg(truguts.invest_min)}, spent for good. The 🛒 shop also sells sponsorships of random challenges.`,
     `**2.** Whenever someone else races that exact challenge, its investors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** by how much each invested. It comes out of their winnings, never on top.`,
     `**3.** The fastest investor is the **Ace** ⏱️. The Ace takes **${Math.round(truguts.sponsor_ace * 100)}%** of those earnings off the top, and sets the time to beat: racers who beat it get a bonus, once each.`,
     '**4.** Whoever invested the most **controls** the challenge and names it. Nobody earns on the Challenge of the Day, from players below level 5, or from their own runs.',
@@ -226,7 +226,7 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
                 value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days`,
                 inline: false,
             },
-            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⏱️ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Race a challenge, then press 📜 Sponsor on its card.', inline: false },
+            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⏱️ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Race a challenge, then press 📢 Sponsor on its card.', inline: false },
         );
 
     return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), buttonRow(member_id)] };
@@ -270,7 +270,7 @@ function setupView(db, id, { viewer_id = null, moderator = false } = {}) {
         embed.addFields({ name: 'Want in?', value: raced ? `Race it again and you can invest. Only runs since <t:${Math.round(truguts.invest_launch / 1000)}:D>, when investing opened, count.` : 'Race it and you can invest in it.', inline: false });
     }
     const buttons = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`syndicate_amount_${id}`).setLabel(holders.some(h => h.id == viewer_id) ? 'Invest more' : 'Invest').setEmoji('📜').setStyle(ButtonStyle.Primary).setDisabled(!open),
+        new ButtonBuilder().setCustomId(`syndicate_amount_${id}`).setLabel(holders.some(h => h.id == viewer_id) ? 'Invest more' : 'Invest').setEmoji('📢').setStyle(ButtonStyle.Primary).setDisabled(!open),
     );
     if (canTitle(db, id, viewer_id, moderator)) {
         buttons.addComponents(new ButtonBuilder().setCustomId(`syndicate_title_${id}`).setLabel(deed.title ? 'Change title' : 'Set title').setEmoji('🏷️').setStyle(ButtonStyle.Secondary));
@@ -311,7 +311,7 @@ function investView(db, id, member_id, user_profile, amount) {
             : `${synd(after.ace.member)} with \`${time_fix(after.ace.time)}\`${p.best ? ` · your best is \`${time_fix(p.best)}\`` : ''}`;
 
     const embed = new EmbedBuilder()
-        .setTitle(`📜 Invest ${tg(amount)}?`)
+        .setTitle(`📢 Invest ${tg(amount)}?`)
         .setDescription(nameOf(setup))
         .setColor(COLOR)
         .addFields(

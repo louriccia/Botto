@@ -2104,7 +2104,7 @@ exports.progressionReward = function ({ racer, level }) {
     return reward
 }
 
-//The card's buttons, with 📜 Sponsor once somebody has raced it. A row holds five, and a finished
+//The card's buttons, with 📢 Sponsor once somebody has raced it. A row holds five, and a finished
 //challenge that hasn't been rated yet has five already, so then it gets a row of its own.
 exports.challengeRows = function (current_challenge, user_profile, db, perks = null) {
     const row = exports.challengeComponents(current_challenge, user_profile, db, perks)
@@ -2117,7 +2117,7 @@ exports.challengeRows = function (current_challenge, user_profile, db, perks = n
         .setCustomId(`syndicate_invest_${id}`)
         .setLabel('Sponsor')
         .setStyle(ButtonStyle.Secondary)
-        .setEmoji('📜')
+        .setEmoji('📢')
     if (row.components.length < 5) {
         row.addComponents(sponsor)
         return [row]
@@ -4422,14 +4422,6 @@ exports.settingsComponents = function (user_profile, interaction) {
             description: 'Display achievement stats on my random challenges',
             emoji: {
                 name: '🏆'
-            }
-        },
-        {
-            value: 'alerts',
-            label: 'Syndicate Alerts',
-            description: 'DM me when a rival invests in my challenges or takes the Ace',
-            emoji: {
-                name: '📢'
             }
         }
     ]

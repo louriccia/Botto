@@ -30,8 +30,7 @@ exports.settings_default = {
     timediff: false,
     item: true,
     level: true,
-    achievements: true,
-    alerts: true
+    achievements: true
 }
 
 exports.winnings_map = [

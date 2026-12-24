@@ -182,7 +182,7 @@ A syndicate can make its first investment in a deed once **one of its racers** �
 racer under contract — has submitted a time on that exact deed. Topping up a deed it already holds
 works any time.
 
-- **The 📜 Sponsor button** shows on a challenge card once you've submitted a time on it, for your
+- **The 📢 Sponsor button** shows on a challenge card once you've submitted a time on it, for your
   own syndicate and for every syndicate you're signed to, and on the deed's page in
   `/syndicates name:` for any deed your racers have raced.
 - **Only times submitted after investing launches count.** Otherwise veterans would open with
@@ -294,11 +294,11 @@ doesn't matter to the economy.
   opening draws rivals — and pays a holder with *Sorry About the Mess* when they buy in (§8).
 - For a sponsor's signed racers, an opening is also a training camp (§9.6).
 
-### 5.5 Outbid alerts
+### 5.5 Rival posts
 
-When someone invests in a deed your syndicate holds, you get a DM — *"Hutt & Sons invested 📀20k
-in Anakin on Boonta Training, 3 laps, mirrored. You're now at 33%, and they control it."* — with a
-button to top up. At most one alert per deed per hour; later ones are rolled into it.
+When someone invests in a challenge another syndicate holds, or takes its Ace, the bot posts one short
+line in #bottos-junkyard: *"Hutt & Sons invested 📀20k in Anakin on Boonta Training and took control from
+Pod Pals"*. No DMs and no pings.
 
 ---
 
@@ -582,7 +582,7 @@ deducted — they were minted, so there's no one to return them to.
 has always trusted what racers submit, and the community polices it as it polices the leaderboards.
 Nothing here adds verification — the Ace needs no proof link, like every other time.
 
-**Accepted by design** — each needs a fake time: unlocking the 📜 Sponsor button on a deed you
+**Accepted by design** — each needs a fake time: unlocking the 📢 Sponsor button on a deed you
 haven't raced, taking the Ace, earning Training Program XP from runs that didn't happen.
 
 **The one mechanical check** is the existing impossible-time check: a time faster than the time
@@ -591,7 +591,7 @@ disabled by an operator-precedence bug; stage 0 fixes it.
 
 **Guards**
 
-- **Outbid-alert spam** — each alert already costs 📀1,000, and alerts are batched (§5.5).
+- **Outbid-alert spam** — each alert already costs 📀1,000, and nobody is pinged (§5.5).
 - **Contracts as a gift pipe** — the fee has a floor but no ceiling, so any syndicate can move any
   amount to any racer at level 5+. **Open:** accept it, or cap fees at about 3× the minimum.
 - **Fees as free loans** — without a cost to repaying slowly, a racer could fall short and repay a
@@ -659,7 +659,7 @@ syndicate's name in these lines.
 -📀400  🤝 Hutt & Sons (20%, contract)
 ```
 
-**The 📜 Sponsor preview** — a calculator, not a form:
+**The 📢 Sponsor preview** — a calculator, not a form:
 ```
 Invest in  Anakin · Boonta Training · 3 laps · mirrored
 Invested: 📀100,000 in total — Hutt & Sons 90% (controls it), you 10%
@@ -703,7 +703,7 @@ The scouting report (§9.8) sits under it for the syndicate's side.
 
 - **Most racers** only ever see the sponsor lines, the Ace's ⏱️ and their receipt. That's enough to
   play.
-- **Investing** appears once you've raced a challenge — the 📜 Sponsor button — and the rest of
+- **Investing** appears once you've raced a challenge — the 📢 Sponsor button — and the rest of
   `/syndicates` once you've started a syndicate.
 - **Contracts** appear at level 5.
 - **Rare rules explain themselves where they apply.** The conflict-of-interest rule is one line on
@@ -749,7 +749,7 @@ who improve before a tycoon outbids them. Scouting early is a small syndicate's 
 | Newcomer, Casual | Rent eating their winnings | 25% cap, rate shown up front, rent-free daily, no rent below level 5 |
 | Up-and-comer | Signing away their growth | Short quotas, the minimum fee, the lifetime column of the scouting report |
 | Ace hunter | A whale buying their deeds out from under them | Control can be bought; the Ace can't |
-| Collector | A raider taking one deed from their Garage | *Sorry About the Mess*, outbid alerts, topping up any time |
+| Collector | A raider taking one deed from their Garage | *Sorry About the Mess*, rival posts, topping up any time |
 | Tycoon | A racer who signs and coasts | The quota and shortfall repayment; the daily minimum; the take |
 | Everyone | A whale clicking through setups | Having to race a deed before investing |
 
@@ -835,9 +835,9 @@ because every sponsorship of a setup costs its circuit's price.
 - **Wording on screen:** earnings (never "rent"), started, invested, challenges (§11.1).
 
 ### Stage 3 — Investing · **planned**
-The race-to-invest rule and the 📜 Sponsor button, stakes and control, the Ace and its sponsor time,
-Grand Openings in the shop, outbid alerts, *Sorry About the Mess*. Rent splits by stake. The
-📜 Sponsor preview calculator and the challenge's page ship with it — they're what makes investing
+The race-to-invest rule and the 📢 Sponsor button, stakes and control, the Ace and its sponsor time,
+Grand Openings in the shop, rival posts, *Sorry About the Mess*. Rent splits by stake. The
+📢 Sponsor preview calculator and the challenge's page ship with it — they're what makes investing
 readable, not a finishing touch (§11).
 
 **What's already there.** Stakes live at `challenge/deeds/{id}/stakes` and `leadSponsor` already
@@ -869,16 +869,16 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 
 **3b — Investing.** Built, not deployed. In `src/interactions/syndicate/investing.js`; the screens are in
 `syndicate.js`. `truguts.invest_launch` must be set to the moment it ships. The controller can also
-rename a challenge from its page, and *Syndicate Alerts* in `/challenge settings` turns the DMs off.
-The test bot logs its DMs instead of sending them, because it shares the live database.
+rename a challenge from its page. The test bot posts rival lines (§5.5) to its own channel, because it
+shares the live database.
 
 - `INVEST_LAUNCH` timestamp; `canInvest(db, member, deedId)`: a time on the deed by one of the
   syndicate's racers dated after launch, or an existing stake (top-ups always work).
-- 📜 Sponsor button on the challenge card once you've submitted, and on the challenge's page. It
+- 📢 Sponsor button on the challenge card once you've submitted, and on the challenge's page. It
   opens the preview (§11.3); an amount modal (📀1,000 minimum); a confirm step that says the
   truguts are spent for good, every time. Writes the stake, an `invest` ledger entry and the
   trugut spend in one update. Starts a syndicate if the player has none.
-- Outbid DMs with a [Top up] button, one per deed per hour, later ones folded in. Ace-change DMs.
+- One line in #bottos-junkyard when a rival invests or takes the Ace (§5.5).
 - *Sorry About the Mess* pays holders with the effect 10% × their share of each rival investment,
   out of what would have been destroyed (§8).
 
