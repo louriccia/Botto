@@ -243,21 +243,53 @@ earns their cut from the traffic.
 2. **Which bonus** — one option per bonus, each with a fixed one-time fee charged when it opens.
    One bonus per opening; no combining.
 
-| Option | What racers get | Fee, and where it goes |
+| Option | What each racer gets | Fee, and where it goes |
 |---|---|---|
 | **No bonus** | the challenge, open to everyone | free |
-| 📀 **Trugut pot** (one option per size, e.g. 📀1M / 📀10M) | the pot split evenly among everyone who submits, paid when it closes | the pot itself — a transfer; refunded if nobody races |
-| ⭐ **XP boost** | double racer XP on the challenge | destroyed. Level-ups pay truguts, so extra XP is indirectly minted money; the fee is set above what it pulls forward, as with the Training Program (§9.6) |
-| 🎁 **Item boost** | every finisher's item drop one rarity up | destroyed. Items scrap for truguts, so better drops are minted value; the fee is set above what they're worth |
+| 🎁 **Item boost** | an item drop one rarity up, even if they've raced this challenge before | 📀25,000, destroyed |
+| ⭐ **XP boost** | double racer XP, so up to 5 extra | 📀50,000, destroyed |
+| 📀 **Trugut pot** | an even share of the pot, paid when it closes | 📀100k, 📀1M, 📀10M, 📀100M or 📀1B — a transfer; refunded if nobody else races |
 
-The bonus is on the card (`🎉 Grand Opening · 📀10M pot`) and on each racer's receipt.
+The bonus is on the card (`🎉 Grand Opening · 📀10M pot`) and on each racer's receipt. The numbers
+come from the 2026-12-23 audit below.
 
+**Rules that keep it balanced:**
+- **The opener doesn't get its own bonus.** No share of the pot, no boosted drop or XP. Otherwise an
+  XP boost on your own best racer could return several times its fee, every day.
+- **One opening per syndicate per day** — the 23-hour limit *Sponsor Challenge* already has. Openings
+  are free, and only 8 people raced in the last 90 days; more at once would split the same few racers
+  and bury the channel in pins.
+- **One bonus per racer per opening.** Editing a time doesn't pay again.
 - **The pot is outside the cut.** The investors' 10% is taken from what the racer won on the
   challenge, not from their share of the pot, so a sponsor can't take back a slice of its own bonus.
 - **Moving truguts is fine.** A pot can pay friends or alts; that's the sponsor's own money.
-- **Why it pays:** the median payout per run is 📀40.1M (§1.3), so the investors' 10% from a
-  handful of strong racers can be worth far more than the bonus that drew them. A cheap sponsor
-  gets little; a generous one sees a bump. Choosing the challenge and the bonus is the skill.
+
+**What a boost creates against its fee.** Open challenges drew a median of 1 racer and at most 3 over
+the last year; the daily's 90th percentile is 3–4. At 3 racers besides the opener:
+
+| Boost | Worth per racer | At 3 racers | Fee |
+|---|---|---|---|
+| Item | about 📀3,000 at full item value (📀1,350 for a normal drop) | 📀9,000 | 📀25,000 |
+| XP | 📀2,700 median, 📀14,300 at the 90th percentile | 📀8,000–43,000 | 📀50,000 |
+
+The exception is a racer far past level 25: rewards keep growing, and 5 XP on the highest-level racer
+in the game is worth about 📀300,000. Its owner makes over a thousand times that per run, so it
+doesn't matter to the economy.
+
+**What an opening earns.** Payouts per run fall into two groups, so the return depends on who shows up:
+
+| Racer | Median payout per run | The investors' 10% |
+|---|---|---|
+| The two busiest racers | 📀258M and 📀466M | 📀26M–47M |
+| One more with a full Trugut Cloner | 📀11M | 📀1.1M |
+| Everyone else | 📀540–19,100 | 📀50–1,900 |
+
+- One visit from a top racer pays for either boost hundreds of times over.
+- A pot never pays for itself on newer racers alone: 📀100k spent brings back a few thousand at most.
+  There it's a gift that gets people racing. Up to 📀10M, one top racer wins it back; 📀100M takes
+  exceptional runs, and 📀1B is pure prestige.
+- So the boosts are the shrewd choice and the pots are the generous one. XP and items are also the
+  only bonuses worth a top racer's time below 📀100M.
 - **The tension:** everyone who races a Grand Opening can then invest in it (§5.2). A popular
   opening draws rivals — and pays a holder with *Sorry About the Mess* when they buy in (§8).
 - For a sponsor's signed racers, an opening is also a training camp (§9.6).
@@ -840,15 +872,17 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   out of what would have been destroyed (§8).
 
 **3c — Grand Openings.**
-- The shop's *Sponsor Challenge* stops rolling random challenges and loses its 23-hour cooldown and
-  its price. *Grand Opening* is two selects: the syndicate's 25 most recently invested-in challenges
+- The shop's *Sponsor Challenge* stops rolling random challenges and loses its price. It keeps
+  its 23-hour limit, counted from the syndicate's last opening. *Grand Opening* is two selects: the syndicate's 25 most recently invested-in challenges
   that it controls (newest investment first, from the `invest` ledger entries), then the bonus, each option labelled
   with its fee. Picking both charges the fee and publishes — today's publish flow, with the
   controller's title and the Ace's time.
 - Bonuses (§5.4) are stored on the challenge (`challenges/{id}/bonus`). The pot is held at publish
   and split among submitters by the minute task that unpins expired openings, or refunded. The XP
   boost doubles racer XP in `challengeProgression`; the item boost raises the rarity in the submit
-  flow's drop. Each shows on the card and on the receipt.
+  flow's drop, and drops one even on a setup the racer has played. None apply to the opener. Each
+  shows on the card and on the receipt.
+- The 23-hour limit is checked again at publish.
 - Existing published open challenges keep paying under the new split.
 
 **Decided:**
@@ -859,11 +893,11 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
   challenges that it controls, then one bonus at a fixed one-time fee (§5.4). Only the controller
   can open a challenge.
 
-**Open before building:**
-1. **Grand Opening fees** — the pot sizes on offer, and the XP and item boost fees (set from the
-   audit, above what each pays out). And whether to limit how many openings a syndicate can have
-   live at once, now that a bare one is free.
-2. **The numbers** — 📀1,000 minimum, the Ace's 20%.
+- The minimum investment is 📀1,000, and the Ace takes 20%.
+- Grand Opening fees: item boost 📀25,000, XP boost 📀50,000, pots of 📀100k to 📀1B. One opening per
+  syndicate every 23 hours, and no bonus for the opener (§5.4).
+
+Nothing is left open before building.
 
 ### Stage 4 — Garages
 The Garage rate, the cap and the rate shown on cards. Tuned once stage 3 has built real holdings.
