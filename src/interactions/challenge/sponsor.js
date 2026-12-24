@@ -1,7 +1,5 @@
-const { updateChallenge, sponsorComponents, sponsorEmbed, sponsorAchievement, achievementEmbed, deedId, leadSponsor, syndicateOf } = require('./functions.js');
-const { postMessage } = require('../../discord.js');
+const { updateChallenge, sponsorComponents, sponsorEmbed, awardBankroller, deedId, leadSponsor, syndicateOf } = require('./functions.js');
 const { EmbedBuilder, ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
-const { achievement_data } = require('../../data/challenge/achievement.js');
 const { swe1r_guild } = require('../../data/discord/guild.js');
 
 exports.sponsor = async function ({ interaction, args, db, member_id, botto_name, database, user_key, user_profile, member_avatar, profile_ref } = {}) {
@@ -68,17 +66,7 @@ exports.sponsor = async function ({ interaction, args, db, member_id, botto_name
         sponsor_ref.child(interaction.message.id).update({ published: true, url: publishmessage.url })
         challenges_ref.child(publishmessage.id).set(sponsorchallenge)
 
-        if (sponsorAchievement(db, member_id) >= achievement_data.bankroller_clan.limit) { //award achievement
-            if (interaction.guildId == swe1r_guild) {
-                if (!interaction.member.roles.cache.some(r => r.id === achievement_data.bankroller_clan.role)) { //award role
-                    interaction.member.roles.add(achievement_data.bankroller_clan.role).catch(error => console.log(error))
-                }
-            }
-            if (!user_profile?.achievements?.bankroller_clan) {
-                postMessage(interaction.client, interaction.channelId, { embeds: [achievementEmbed(botto_name, member_avatar, achievement_data.bankroller_clan, interaction.guildId)] })
-                profile_ref.child('achievements').child("bankroller_clan").set(true)
-            }
-        }
+        awardBankroller({ interaction, db, member_id, user_profile, profile_ref, name: botto_name, avatar: member_avatar })
     } else {
         interaction.reply({ embeds: [sponsorEmbed(null, user_profile, db)], components: sponsorComponents(user_profile, cselection, 0), ephemeral: true })
     }

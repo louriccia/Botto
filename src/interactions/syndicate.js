@@ -1,5 +1,5 @@
 // Syndicates: a player's sponsoring body (docs/sponsorship.md §7): the name, the ledger and the
-// views. Nothing here moves truguts.
+// views. What investing does is in syndicate/investing.js.
 //
 // One view, reached from /syndicates [name]. Under the syndicate's card:
 //   1. every syndicate, by earnings, paginated        syndicate_nav_<memberId>      (select)
@@ -8,6 +8,14 @@
 // Behind them:
 //   syndicate_save               (modal submit) -> validate and save the name, emoji and motto
 //   syndicate_reset_<memberId>   (button)       -> moderators: back to the default name
+//   syndicate_invest_<deedId>    (button)       -> a challenge's page: from its card, a DM, or /syndicates
+//   syndicate_page_<deedId>      (button)       -> the same page, back in place of a preview
+//   syndicate_amount_<deedId>    (button)       -> modal asking how much
+//   syndicate_preview_<deedId>   (modal submit) -> what that amount would change, with a confirm button
+//   syndicate_confirm_<amount>_<total>_<deedId> (button) -> invest it. <total> is what was invested when
+//                                the preview was drawn: if it has moved, the preview is shown again instead,
+//                                which also makes a double click harmless
+//   syndicate_title_<deedId>     (button, then modal submit) -> the controller (or a moderator) names it
 // Routing (see bot.js): a custom_id is split on "_"; "syndicate" selects this handler.
 //
 // Whoever ran the command moves through syndicates in place; anyone else clicking a public view
@@ -21,9 +29,10 @@ const { WhyNobodyBuy } = require('../data/discord/emoji.js');
 const { truguts } = require('../data/challenge/trugut.js');
 const { number_with_commas, time_fix } = require('../generic.js');
 const { get_user_key_by_discord_id } = require('../user.js');
+const { parseAmount, setupOf, nameOf, totalStaked, canInvest, previewInvestment, invest } = require('./syndicate/investing.js');
 const {
     setupName, syndicateOf, syndicateNameTaken, defaultSyndicateName, leadSponsor, aceOf,
-    sponsorHolders, cutText, generateChallengeTitle,
+    sponsorHolders, cutText, generateChallengeTitle, bestTimesByDeed, awardBankroller,
 } = require('./challenge/functions.js');
 
 const COLOR = '#FAA61A';
@@ -40,7 +49,7 @@ const EMOJI = /^(<a?:\w{2,32}:\d{17,20}>|\p{Regional_Indicator}{2}|[0-9#*]️?�
 const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy} ${title}`).setDescription(desc).setColor('#ED4245');
 
 const HELP = [
-    '**1.** Sponsor a challenge from the 🛒 shop: pick a circuit, and you get a random challenge to sponsor.',
+    `**1.** Race a challenge, and you can invest in it with 📜 **Sponsor** on its card: any amount from ${tg(truguts.invest_min)}, spent for good. The 🛒 shop also sells sponsorships of random challenges.`,
     `**2.** Whenever someone else races that exact challenge, its investors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** by how much each invested. It comes out of their winnings, never on top.`,
     `**3.** The fastest investor is the **Ace** ⏱️. The Ace takes **${Math.round(truguts.sponsor_ace * 100)}%** of those earnings off the top, and sets the time to beat: racers who beat it get a bonus, once each.`,
     '**4.** Whoever invested the most **controls** the challenge and names it. Nobody earns on the Challenge of the Day, from players below level 5, or from their own runs.',
@@ -50,7 +59,7 @@ const HELP = [
 function helpEmbed() {
     return new EmbedBuilder()
         .setTitle('📢 How sponsoring works')
-        .setDescription(HELP + '\n\n-# Coming next: investing any amount, Grand Openings, Garages, and signing racers to contracts.')
+        .setDescription(HELP + '\n\n-# Coming next: Grand Openings, Garages, and signing racers to contracts.')
         .setColor(COLOR);
 }
 
@@ -192,7 +201,7 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
         const own = member_id == String(viewer_id);
         const embed = new EmbedBuilder()
             .setTitle(own ? "📢 You haven't started a syndicate yet" : `📢 ${user?.name ?? 'That player'} hasn't started a syndicate`)
-            .setDescription((own ? 'Start one with ⚙️ below — it\'s free. ' : '') + 'Sponsoring a challenge from the 🛒 shop starts one too.\n\n' + HELP)
+            .setDescription((own ? 'Start one with ⚙️ below — it\'s free. ' : '') + 'Investing in a challenge starts one too.\n\n' + HELP)
             .setColor(COLOR);
         return { embeds: [embed], components: [navSelect(db, member_id, page), buttonRow(member_id)] };
     }
@@ -217,22 +226,24 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
                 value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days`,
                 inline: false,
             },
-            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⏱️ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
+            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⏱️ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Race a challenge, then press 📜 Sponsor on its card.', inline: false },
         );
 
     return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), buttonRow(member_id)] };
 }
 
-function setupView(db, id) {
-    const deed = db.ch.deeds?.[id];
+// A challenge's page. `viewer_id` decides which buttons it has: investing for whoever has raced it, its
+// title for whoever controls it.
+function setupView(db, id, { viewer_id = null, moderator = false } = {}) {
+    const deed = setupOf(db, id);
     if (!deed) {
-        return { embeds: [errorEmbed('Not found', "That sponsorship doesn't exist any more.")] };
+        return { embeds: [errorEmbed('Not found', "That challenge doesn't exist.")], components: [] };
     }
     const holders = sponsorHolders({ current_challenge: deed, db });
     const total = holders.reduce((a, h) => a + h.stake, 0);
     const ace = aceOf(db, deed);
     const now = Date.now();
-    const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id);
+    const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id && e.kind != 'invest'); // what racing paid, not Sorry About the Mess
     const runs30 = Object.values(db.ch.times ?? {}).filter(t => t.date > now - DAY30 && t.track == deed.track && t.racer == deed.racer && t.conditions && ['laps', 'nu', 'mirror', 'skips', 'backwards'].every(k => (t.conditions[k] ?? false) == (deed.conditions?.[k] ?? false)));
 
     const sponsorLines = holders.map(h => {
@@ -245,12 +256,85 @@ function setupView(db, id) {
         .setDescription(deed.title?.trim() ? setupName(deed) : null)
         .setColor(COLOR)
         .addFields(
-            { name: 'Investors', value: sponsorLines.join('\n').slice(0, 1024) || 'None', inline: false },
+            { name: 'Investors', value: sponsorLines.join('\n').slice(0, 1024) || 'Nobody yet. The first to invest controls it.', inline: false },
             { name: 'Earnings', value: `${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} in all · ${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here, none on the daily or below level 5`, inline: false },
             { name: 'Ace ⏱️', value: ace ? `${syndicateOf(db, ace.member).emoji} **${syndicateOf(db, ace.member).name}**, \`${time_fix(ace.time)}\`` : 'Nobody yet: an investor has to race it', inline: true },
             { name: 'Last 30 days', value: `${plural(runs30.length, 'run')} · ${tg(entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + Number(e.amount), 0))} earned`, inline: true },
         );
-    return { embeds: [embed] };
+    if (!viewer_id) {
+        return { embeds: [embed], components: [] };
+    }
+    const open = canInvest(db, viewer_id, deed);
+    if (!open) {
+        const raced = bestTimesByDeed(db.ch.times)[id]?.[viewer_id] > 0;
+        embed.addFields({ name: 'Want in?', value: raced ? `Race it again and you can invest. Only runs since <t:${Math.round(truguts.invest_launch / 1000)}:D>, when investing opened, count.` : 'Race it and you can invest in it.', inline: false });
+    }
+    const buttons = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`syndicate_amount_${id}`).setLabel(holders.some(h => h.id == viewer_id) ? 'Invest more' : 'Invest').setEmoji('📜').setStyle(ButtonStyle.Primary).setDisabled(!open),
+    );
+    if (canTitle(db, id, viewer_id, moderator)) {
+        buttons.addComponents(new ButtonBuilder().setCustomId(`syndicate_title_${id}`).setLabel(deed.title ? 'Change title' : 'Set title').setEmoji('🏷️').setStyle(ButtonStyle.Secondary));
+    }
+    return { embeds: [embed], components: [buttons] };
+}
+
+// The controller names a challenge; a moderator can too, to clear one that shouldn't be there
+const canTitle = (db, id, member_id, moderator) => !!db.ch.deeds?.[id] && (moderator || leadSponsor(db, db.ch.deeds[id]) == String(member_id));
+const isModerator = interaction => !!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages);
+const balanceOf = profile => (Number(profile?.truguts_earned) || 0) - (Number(profile?.truguts_spent) || 0);
+
+function oneInput({ customId, title, label, placeholder, value, max, required }) {
+    const input = new TextInputBuilder().setCustomId('value').setLabel(label).setStyle(TextInputStyle.Short).setMaxLength(max).setRequired(required);
+    if (placeholder) input.setPlaceholder(placeholder);
+    return new ModalBuilder().setCustomId(customId).setTitle(title).addComponents(new ActionRowBuilder().addComponents(prefill(input, value)));
+}
+
+// What an amount would change, before it's spent
+function investView(db, id, member_id, user_profile, amount) {
+    const setup = setupOf(db, id);
+    const p = previewInvestment({ db, setup, member: member_id, amount });
+    const { before, after } = p;
+    const synd = m => { const s = syndicateOf(db, m); return `${s.emoji} **${s.name}**`; };
+    const pct = v => `${Math.round(v * 100)}%`;
+
+    let control;
+    if (after.controls) {
+        control = before.controls ? 'You already control it, and still will.'
+            : before.controller ? `**You take control** from ${synd(before.controller.id)}, and its title is yours to set.`
+                : "**You'll control it**, and its title is yours to set.";
+    } else {
+        control = `${synd(after.controller.id)} still controls it. Taking control would need ${tg(p.to_control)}.`;
+    }
+    const you = String(member_id);
+    const ace = !after.ace ? 'Nobody: no investor has raced it.'
+        : after.ace.member == you ? (before.ace?.member == you ? `Still you, with \`${time_fix(after.ace.time)}\`.` : `**You become the Ace** with \`${time_fix(after.ace.time)}\`.`)
+            : `${synd(after.ace.member)} with \`${time_fix(after.ace.time)}\`${p.best ? ` · your best is \`${time_fix(p.best)}\`` : ''}`;
+
+    const embed = new EmbedBuilder()
+        .setTitle(`📜 Invest ${tg(amount)}?`)
+        .setDescription(nameOf(setup))
+        .setColor(COLOR)
+        .addFields(
+            { name: 'Your share', value: `${pct(before.share)} → **${pct(after.share)}** of what's invested`, inline: true },
+            { name: 'Your cut', value: `${cutText(before.cut)} → **${cutText(after.cut)}** of what racers win here`, inline: true },
+            { name: 'Control', value: control, inline: false },
+            { name: 'Ace ⏱️', value: ace, inline: false },
+            { name: 'Last 30 days', value: p.month > 0 ? `Investors earned ${tg(p.month)} here. At that pace your cut would be about **${tg(p.month * after.weight)} a month**.` : "It didn't earn anything, so there's no pace to go by.", inline: false },
+        );
+    if (p.cuts.length) {
+        embed.addFields({ name: 'Sorry About the Mess', value: p.cuts.map(c => `${tg(c.amount)} of this goes to ${synd(c.id)}`).join('\n').slice(0, 1024), inline: false });
+    }
+    const short = balanceOf(user_profile) < amount;
+    embed.addFields({ name: '\u200b', value: short ? `You only have ${tg(balanceOf(user_profile))}.` : `⚠️ **This is spent for good.** You can't take it back out. You'll have ${tg(balanceOf(user_profile) - amount)} left.`, inline: false });
+    return {
+        content: '',
+        embeds: [embed],
+        components: [new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId(`syndicate_confirm_${amount}_${totalStaked(db, id)}_${id}`).setLabel(`Invest ${tg(amount)}`).setStyle(ButtonStyle.Success).setDisabled(short),
+            new ButtonBuilder().setCustomId(`syndicate_amount_${id}`).setLabel('Change amount').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`syndicate_page_${id}`).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
+        )],
+    };
 }
 
 function foundModal(syndicate) {
@@ -310,8 +394,9 @@ const show = (interaction, member_id, payload) => ownsMessage(interaction, membe
 module.exports = {
     name: 'syndicate',
     syndicateView, findSyndicate, autocompleteChoices,
-    async execute({ interaction, args, database, db, member_id, user_key, user_profile } = {}) {
+    async execute({ client, interaction, args, database, db, member_id, member_name, member_avatar, user_key, user_profile } = {}) {
         const action = args[0];
+        const pageFor = id => setupView(db, id, { viewer_id: member_id, moderator: isModerator(interaction) });
 
         if (action == 'help') {
             return interaction.reply({ embeds: [helpEmbed()], ephemeral: true });
@@ -329,7 +414,75 @@ module.exports = {
         }
 
         if (action == 'setup' && interaction.isStringSelectMenu()) {
-            return interaction.reply({ ...setupView(db, interaction.values[0]), ephemeral: true });
+            return interaction.reply({ ...pageFor(interaction.values[0]), ephemeral: true });
+        }
+
+        if (action == 'invest') {
+            return interaction.reply({ ...pageFor(args.slice(1).join('_')), ephemeral: true });
+        }
+
+        if (action == 'page') {
+            return interaction.update({ content: '', ...pageFor(args.slice(1).join('_')) });
+        }
+
+        if (action == 'amount') {
+            const id = args.slice(1).join('_');
+            const setup = setupOf(db, id);
+            if (!setup || !canInvest(db, member_id, setup)) {
+                return interaction.reply({ embeds: [errorEmbed('Not yet', 'Race this challenge first, then you can invest in it.')], ephemeral: true });
+            }
+            return interaction.showModal(oneInput({
+                customId: `syndicate_preview_${id}`, title: 'Invest in this challenge', label: `How much? (at least ${number_with_commas(truguts.invest_min)})`,
+                placeholder: 'e.g. 20,000 or 1.5m', max: 24, required: true,
+            }));
+        }
+
+        if (action == 'preview' && interaction.isModalSubmit()) {
+            const id = args.slice(1).join('_');
+            const amount = parseAmount(interaction.fields.getTextInputValue('value'));
+            if (!amount) {
+                return interaction.reply({ embeds: [errorEmbed("That's not an amount", 'Type a number of truguts, like `20,000`, `20k` or `1.5m`.')], ephemeral: true });
+            }
+            if (amount < truguts.invest_min) {
+                return interaction.reply({ embeds: [errorEmbed('Too little', `The smallest investment is ${tg(truguts.invest_min)}.`)], ephemeral: true });
+            }
+            return interaction.update(investView(db, id, member_id, user_profile, amount));
+        }
+
+        if (action == 'confirm') {
+            const amount = Number(args[1]);
+            const id = args.slice(3).join('_');
+            // somebody (or this player's first click) invested since the preview was drawn
+            if (totalStaked(db, id) != Number(args[2])) {
+                return interaction.update({ ...investView(db, id, member_id, user_profile, amount), content: 'What\'s invested here just changed, so nothing was spent. This is how it looks now:' });
+            }
+            await interaction.deferUpdate();
+            const setup = setupOf(db, id);
+            const name = user_profile?.name ?? member_name;
+            const result = await invest({ client, database, db, setup, member: member_id, user_key, name, amount });
+            if (result.error == 'busy') return;
+            if (result.error) {
+                const why = { funds: `You need ${tg(amount)} and have ${tg(balanceOf(user_profile))}.`, unraced: 'Race this challenge first, then you can invest in it.' }[result.error] ?? `The smallest investment is ${tg(truguts.invest_min)}.`;
+                return interaction.editReply({ content: '', embeds: [errorEmbed('Nothing was spent', why)], components: [] });
+            }
+            awardBankroller({ interaction, db, member_id, user_profile, profile_ref: database.ref(`users/${user_key}/random`), name, avatar: member_avatar });
+            return interaction.editReply({ content: `✅ Invested ${tg(amount)}.`, ...pageFor(id) });
+        }
+
+        if (action == 'title') {
+            const id = args.slice(1).join('_');
+            if (!canTitle(db, id, member_id, isModerator(interaction))) {
+                return interaction.reply({ embeds: [errorEmbed('Not your title to give', 'Only the syndicate that controls a challenge can name it.')], ephemeral: true });
+            }
+            if (!interaction.isModalSubmit()) {
+                return interaction.showModal(oneInput({ customId: `syndicate_title_${id}`, title: 'Name this challenge', label: 'Title (leave empty for none)', value: db.ch.deeds[id].title, max: 70, required: false }));
+            }
+            const title = interaction.fields.getTextInputValue('value').replace(/\s+/g, ' ').trim();
+            if (/[@<>]|https?:\/\//i.test(title)) {
+                return interaction.reply({ embeds: [errorEmbed("That won't do", 'Titles can’t contain links, mentions or `@ < >`.')], ephemeral: true });
+            }
+            await database.ref(`challenge/deeds/${id}/title`).set(title || null);
+            return interaction.update({ content: title ? '✅ Title saved.' : '✅ Title cleared.', ...pageFor(id) });
         }
 
         if (action == 'manage') {

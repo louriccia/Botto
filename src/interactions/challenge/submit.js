@@ -1,5 +1,6 @@
-const { showsSetting, updateChallenge, playButton, isActive, expiredEmbed, challengeWinnings, getSponsors, recordLedger, getBest, goalTimeList, predictionScore, manageTruguts, decayHeat, banishment, bribePerks, planetKey, currentTruguts, predictionAchievement, bountyAchievement, achievementEmbed, randomChallengeItem, challengeProgression, playerLevel, convertLevel, progressionReward, fitField } = require('./functions.js');
+const { showsSetting, updateChallenge, playButton, isActive, expiredEmbed, challengeWinnings, getSponsors, recordLedger, getBest, goalTimeList, predictionScore, manageTruguts, decayHeat, banishment, bribePerks, planetKey, currentTruguts, predictionAchievement, bountyAchievement, aceOf, achievementEmbed, randomChallengeItem, challengeProgression, playerLevel, convertLevel, progressionReward, fitField } = require('./functions.js');
 const { postMessage, editMessage } = require('../../discord.js');
+const { aceAlert } = require('../syndicate/investing.js');
 const { items } = require('../../data/challenge/item.js')
 const { raritysymbols } = require('../../data/challenge/rarity.js')
 
@@ -77,6 +78,11 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         await interaction.deferReply({ ephemeral: true })
     }
 
+    //who holds the Ace before this time goes in, so they can be told if it takes it
+    const ace_before = aceOf(db, current_challenge)
+    const tell_ace = () => aceAlert({ client: interaction.client, db, setup: current_challenge, before: ace_before })
+        .catch(err => console.error('Ace alert failed:', err?.message ?? err))
+
     //user has already submitted a time
     if (current_challenge.submissions?.[member_id]) {
         challengetimeref.child(current_challenge.submissions[member_id].id).update(
@@ -88,6 +94,8 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
                 rta: subrta
             }
         )
+
+        tell_ace()
 
         //update objects
         current_challenge = db.ch.challenges[interaction.message.id]
@@ -154,6 +162,7 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
 
     var newPostRef = challengetimeref.push(submissiondata);
     await current_challenge_ref.child("submissions").child(member_id).set({ id: newPostRef.key, player: member_id, time })
+    tell_ace()
     if (['abandoned', 'private'].includes(current_challenge.type)) {
         await current_challenge_ref.update({ completed: true })
     }

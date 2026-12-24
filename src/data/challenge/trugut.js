@@ -33,6 +33,9 @@ exports.truguts = {
     beat_sponsor: 1200,
     sponsor_rent: 0.10, //share of a player's winnings paid to the setup's investors
     sponsor_ace: 0.20, //the fastest investor's part of that, off the top; the rest splits by what each invested
+    invest_min: 1000, //the smallest investment in a challenge
+    invest_launch: Date.parse('2026-12-24T03:00:00Z'), //only races from here on open a challenge to investing
+    mess_cut: 0.10, //Sorry About the Mess: this much of a rival's investment, times your share before it
     sponsor_level: 5, //player level at which a player starts paying sponsor rent
     abandoned: 0.5,
     shuffle: 1200,

@@ -409,7 +409,7 @@ share of the deed just before they invested.**
 | 1 | You invest 📀10k | nothing | 10k / 0 | 100 / 0 |
 | 2 | Hutt & Sons invests 📀20k | **you get 📀2,000** (10% × 100%) | 10k / 20k | 33 / 67 |
 | 3 | You top up 📀15k | **they get 📀1,000** (10% × 67%) | 25k / 20k | 56 / 44 |
-| 4 | They top up 📀10k | **you get 📀556** (10% × 56%) | 25k / 30k | 45 / 55 |
+| 4 | They top up 📀10k | **you get 📀555** (10% × 55.6%, rounded down) | 25k / 30k | 45 / 55 |
 
 It doesn't escalate — a bidding war between two holders costs both about 10% less — and it can't
 be farmed: every alt loop destroys at least 90% of what goes in. It doesn't help you attack; it
@@ -867,7 +867,11 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 - Setting a title is only offered when a challenge is sponsored. A controller who takes over later
   needs a way to rename it, which comes with 3b.
 
-**3b — Investing.**
+**3b — Investing.** Built, not deployed. In `src/interactions/syndicate/investing.js`; the screens are in
+`syndicate.js`. `truguts.invest_launch` must be set to the moment it ships. The controller can also
+rename a challenge from its page, and *Syndicate Alerts* in `/challenge settings` turns the DMs off.
+The test bot logs its DMs instead of sending them, because it shares the live database.
+
 - `INVEST_LAUNCH` timestamp; `canInvest(db, member, deedId)`: a time on the deed by one of the
   syndicate's racers dated after launch, or an existing stake (top-ups always work).
 - 📜 Sponsor button on the challenge card once you've submitted, and on the challenge's page. It

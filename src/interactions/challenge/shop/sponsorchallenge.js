@@ -1,4 +1,5 @@
-const { initializeChallenge, sponsorComponents, sponsorEmbed, addStake, ensureSyndicate } = require('../functions.js');
+const { initializeChallenge, sponsorComponents, sponsorEmbed } = require('../functions.js');
+const { invest } = require('../../syndicate/investing.js');
 const { circuits } = require('../../../data/sw_racer/circuit.js');
 const { EmbedBuilder } = require('discord.js');
 
@@ -32,8 +33,7 @@ exports.sponsorchallenge = async function ({ interaction, db, database, member_i
     const sponsor = sponsorReply.resource.message
     database.ref('challenge/sponsorships').child(sponsor.id).set(sponsorchallenge)
 
-    //the price paid is the sponsor's stake in the setup, held through their syndicate
-    addStake({ database, setup: sponsorchallenge, member_id, amount: circuits[circuit]?.sponsor ?? 0 })
-    ensureSyndicate({ db, database, user_key, player_name: botto_name })
+    //the price paid is an investment in the setup like any other; the shop charges for it
+    await invest({ client: interaction.client, database, db, setup: sponsorchallenge, member: member_id, user_key, name: botto_name, amount: circuits[circuit]?.sponsor ?? 0, paid: true })
     return true
 }

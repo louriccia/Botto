@@ -321,29 +321,6 @@ exports.syndicateOf = function (db, member_id) {
     return s?.name ? { name: escapeMarkdown(s.name), emoji: s.emoji || '📢', founded: true } : { name: escapeMarkdown(u?.name ?? 'Unknown sponsor'), emoji: '📢', founded: false }
 }
 
-//Sponsoring founds a syndicate if the player doesn't have one yet
-exports.ensureSyndicate = function ({ db, database, user_key, player_name }) {
-    if (db.user?.[user_key]?.random?.syndicate?.name) {
-        return
-    }
-    database.ref(`users/${user_key}/random/syndicate`).set({ name: exports.defaultSyndicateName(player_name, db), emoji: '📢', motto: '', founded: Date.now() })
-}
-
-//Record a new sponsorship as a stake in its setup: the price paid, added to whatever that member
-//already has in it
-exports.addStake = function ({ database, setup, member_id, amount }) {
-    const id = exports.deedId(setup)
-    if (!id || !(amount > 0)) {
-        return
-    }
-    database.ref(`challenge/deeds/${id}`).transaction(deed => {
-        deed = deed ?? { track: setup.track, racer: setup.racer, conditions: { ...setup.conditions }, created: Date.now() }
-        deed.stakes = deed.stakes ?? {}
-        deed.stakes[member_id] = (Number(deed.stakes[member_id]) || 0) + amount
-        return deed
-    })
-}
-
 //Each member's best time on each setup, keyed deedId -> member -> time. Built once per version of
 //the times table: the listener swaps in a new object on every change, so the cache follows it.
 const bestTimesCache = new WeakMap()
@@ -837,6 +814,24 @@ exports.predictionAchievement = function (db, member) {
 //how many challenges a member controls
 exports.sponsorAchievement = function (db, member) {
     return Object.values(db.ch.deeds ?? {}).filter(d => exports.leadSponsor(db, d) == String(member)).length
+}
+
+//Bankroller Clan, once a member controls enough challenges: by publishing one or by investing
+exports.awardBankroller = function ({ interaction, db, member_id, user_profile, profile_ref, name, avatar } = {}) {
+    const clan = achievement_data.bankroller_clan
+    if (exports.sponsorAchievement(db, member_id) < clan.limit) {
+        return
+    }
+    if (interaction.guildId == swe1r_guild && !interaction.member.roles.cache.some(r => r.id === clan.role)) {
+        interaction.member.roles.add(clan.role).catch(error => console.log(error))
+    }
+    if (!user_profile?.achievements?.bankroller_clan) {
+        //investing works from a DM too, where there's no channel to post in
+        if (interaction.guildId) {
+            postMessage(interaction.client, interaction.channelId, { embeds: [exports.achievementEmbed(name, avatar, clan, interaction.guildId)] })
+        }
+        profile_ref.child('achievements').child('bankroller_clan').set(true)
+    }
 }
 
 exports.bountyAchievement = function (db, member) {
@@ -1568,7 +1563,7 @@ exports.updateChallenge = async function ({ client, db, user_profile, current_ch
         }
         comps.push(...container)
         if (!current_challenge.rerolled) {
-            comps.push(exports.challengeComponents(current_challenge, user_profile, db, perks))
+            comps.push(...exports.challengeRows(current_challenge, user_profile, db, perks))
         }
         return {
             components: comps,
@@ -1582,7 +1577,7 @@ exports.updateChallenge = async function ({ client, db, user_profile, current_ch
     let data = {
         content: current_challenge.rerolled ? '' : flavor_text,
         embeds: [cembed],
-        components: current_challenge.rerolled ? [] : [exports.challengeComponents(current_challenge, user_profile, db, perks)],
+        components: current_challenge.rerolled ? [] : exports.challengeRows(current_challenge, user_profile, db, perks),
         withResponse: true
     }
     return data
@@ -2107,6 +2102,27 @@ exports.progressionReward = function ({ racer, level }) {
     let item = items.find(i => i.id == reward.item)
     reward.string = `\`+📀${number_with_commas(reward.truguts)}\`${item ? `\n${raritysymbols[item.rarity]} ${item.name}` : ''}`
     return reward
+}
+
+//The card's buttons, with 📜 Sponsor once somebody has raced it. A row holds five, and a finished
+//challenge that hasn't been rated yet has five already, so then it gets a row of its own.
+exports.challengeRows = function (current_challenge, user_profile, db, perks = null) {
+    const row = exports.challengeComponents(current_challenge, user_profile, db, perks)
+    const id = exports.deedId(current_challenge)
+    //a race from before investing opened doesn't open its challenge
+    if (!id || !current_challenge.submissions || !(current_challenge.created >= truguts.invest_launch)) {
+        return [row]
+    }
+    const sponsor = new ButtonBuilder()
+        .setCustomId(`syndicate_invest_${id}`)
+        .setLabel('Sponsor')
+        .setStyle(ButtonStyle.Secondary)
+        .setEmoji('📜')
+    if (row.components.length < 5) {
+        row.addComponents(sponsor)
+        return [row]
+    }
+    return [row, new ActionRowBuilder().addComponents(sponsor)]
 }
 
 exports.challengeComponents = function (current_challenge, user_profile, db, perks = null) {
@@ -2696,7 +2712,7 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
             price: { "0": circuits[0].sponsor, "1": circuits[1].sponsor, "2": circuits[2].sponsor, "3": circuits[3].sponsor },
             description: "Sponsor a random challenge and earn truguts!",
             info: "Sponsor a random challenge and earn 10% of what other racers win on it, split between its investors. Select a circuit to sponsor and generate your random challenge based on your current odds. Next, you'll get a chance to set a title. The fastest investor is the Ace: they take a fifth of its earnings, and theirs is the time racers chase.",
-            fields: [{ name: 'Additional Effect', value: "Complete the **Space Bar** collection to maximize your sponsor take: *Sorry About the Mess - Collect a cut when rivals sponsor your challenges (arrives with Syndicates)*" }],
+            fields: [{ name: 'Additional Effect', value: "Complete the **Space Bar** collection to maximize your sponsor take: *Sorry About the Mess - Collect up to 10% of what rivals invest in your challenges*" }],
             emoji: {
                 name: "📣"
             },
@@ -2774,7 +2790,7 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
             pricemap: true,
             description: 'Sponsor a player and earn truguts!',
             info: "Contribute truguts to a player of your choice and earn a percentage of their earnings every time they complete a challenge.\n`📀50,000` - 5%\n`📀100,000` - 10%\n`📀200,000` - 20%",
-            fields: [{ name: 'Additional Effect', value: "Complete the **Space Bar** collection to maximize your sponsor take: *Sorry About the Mess - Collect a cut when rivals sponsor your challenges (arrives with Syndicates)*" }],
+            fields: [{ name: 'Additional Effect', value: "Complete the **Space Bar** collection to maximize your sponsor take: *Sorry About the Mess - Collect up to 10% of what rivals invest in your challenges*" }],
             emoji: {
                 name: "📣"
             },
@@ -4406,6 +4422,14 @@ exports.settingsComponents = function (user_profile, interaction) {
             description: 'Display achievement stats on my random challenges',
             emoji: {
                 name: '🏆'
+            }
+        },
+        {
+            value: 'alerts',
+            label: 'Syndicate Alerts',
+            description: 'DM me when a rival invests in my challenges or takes the Ace',
+            emoji: {
+                name: '📢'
             }
         }
     ]
