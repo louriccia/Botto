@@ -31,8 +31,8 @@ exports.truguts = {
     day_streak: 25,
     challenge_streak: 10,
     beat_sponsor: 1200,
-    sponsor_cut: 0.20, //one sponsorship's weight in the split, not a rate
-    sponsor_rent: 0.10, //share of a player's winnings paid to the setup's sponsors, split between them
+    sponsor_rent: 0.10, //share of a player's winnings paid to the setup's investors
+    sponsor_ace: 0.20, //the fastest investor's part of that, off the top; the rest splits by what each invested
     sponsor_level: 5, //player level at which a player starts paying sponsor rent
     abandoned: 0.5,
     shuffle: 1200,

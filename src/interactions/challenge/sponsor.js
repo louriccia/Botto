@@ -1,4 +1,4 @@
-const { updateChallenge, sponsorComponents, sponsorEmbed, sponsorAchievement, achievementEmbed } = require('./functions.js');
+const { updateChallenge, sponsorComponents, sponsorEmbed, sponsorAchievement, achievementEmbed, deedId, leadSponsor, syndicateOf } = require('./functions.js');
 const { postMessage } = require('../../discord.js');
 const { EmbedBuilder, ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require('discord.js');
 const { achievement_data } = require('../../data/challenge/achievement.js');
@@ -10,11 +10,22 @@ exports.sponsor = async function ({ interaction, args, db, member_id, botto_name
     const challenges_ref = database.ref('challenge/challenges')
 
     if (args[2] == 'details') { //set title -- the sponsor time is a sponsor's real time, never typed
-        sponsorchallenge = db.ch.sponsors[interaction.message.id]
+        let sponsorchallenge = db.ch.sponsors[interaction.message.id]
+        //the title belongs to the challenge, and only its controller sets it
+        const controller = leadSponsor(db, sponsorchallenge)
+        if (controller && controller !== String(member_id)) {
+            const syn = syndicateOf(db, controller)
+            const notYours = new EmbedBuilder()
+                .setTitle("<:WhyNobodyBuy:589481340957753363> Not your title to give")
+                .setDescription(`${syn.emoji} **${syn.name}** controls this challenge, so its title is theirs to set. You still earn your cut of it.`)
+            interaction.reply({ embeds: [notYours], ephemeral: true })
+            return
+        }
         if (interaction.isModalSubmit()) {
             let title = interaction.fields.getTextInputValue('customTitle')
 
             sponsor_ref.child(interaction.message.id).update({ title })
+            database.ref(`challenge/deeds/${deedId(sponsorchallenge)}/title`).set(title.trim() || null)
 
             user_profile = db.user[user_key].random
             sponsorchallenge = db.ch.sponsors[interaction.message.id]
@@ -36,23 +47,14 @@ exports.sponsor = async function ({ interaction, args, db, member_id, botto_name
         }
 
     } else if (args[2] == 'publish') { //post challenge
-        let sponsorchallenge = db.ch.sponsors[interaction.message.id]
+        //a copy: rendering the card rewrites its sponsor fields, and this one is the shared cache's
+        let sponsorchallenge = JSON.parse(JSON.stringify(db.ch.sponsors[interaction.message.id]))
         if (sponsorchallenge.published) {
             const cantSponsor = new EmbedBuilder()
                 .setTitle("<:WhyNobodyBuy:589481340957753363> You what?")
                 .setDescription("This sponsorship was already published at " + sponsorchallenge.url)
             interaction.reply({ embeds: [cantSponsor], ephemeral: true })
             return
-        }
-        //`member`, not `member_id` -- this is the same shape as challenge.player and every
-        //reader of a sponsor (the sponsors map key, sponsorEmbed) looks for `member`. It also
-        //overwrites the cached sponsorship in place, so a mismatch here leaked out to any
-        //challenge rolled before the mirror caught up.
-        sponsorchallenge.sponsor = {
-            avatar: member_avatar,
-            member: member_id,
-            name: botto_name,
-            user: user_key
         }
         const pub_response = await updateChallenge({ client: interaction.client, user_profile, current_challenge: sponsorchallenge, profile_ref, member_id, name: botto_name, avatar: member_avatar, interaction, db })
         let publishmessage_reply = await interaction.reply(pub_response)
@@ -73,7 +75,7 @@ exports.sponsor = async function ({ interaction, args, db, member_id, botto_name
                 }
             }
             if (!user_profile?.achievements?.bankroller_clan) {
-                postMessage(interaction.client, current_challenge.channel, { embeds: [achievementEmbed(p.name, p.avatar, achievement_data.bankroller_clan, interaction.guild)] })
+                postMessage(interaction.client, interaction.channelId, { embeds: [achievementEmbed(botto_name, member_avatar, achievement_data.bankroller_clan, interaction.guildId)] })
                 profile_ref.child('achievements').child("bankroller_clan").set(true)
             }
         }

@@ -846,7 +846,7 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 
 **Three PRs, each live and checked before the next.**
 
-**3a — Stakes drive everything (no new way to spend).**
+**3a — Stakes drive everything (no new way to spend).** Built, not deployed.
 - `sponsorHolders` reads `deeds/{id}/stakes`; rent splits by stake. For today's holders this
   barely moves anything, since every stake is still a circuit price.
 - The Ace: the investing syndicate whose racer (founder, until contracts) has the fastest time on
@@ -858,7 +858,13 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 - Card and receipt: "Controlled by" for the controller first, "Backed by" for the rest (stage 2
   shipped "Controlled by" on every line), the Ace marked ⚡ with its larger cut, ⚡ on the Ace's run
   on the board. The challenge's page in `/syndicates` shows control, the Ace and its time.
-- `bankroller_clan` counts challenges controlled.
+- `bankroller_clan` counts challenges controlled; whoever already earned it keeps it.
+- A run saves who it paid and at what cut (`earnings/{member}/rent_shares`), so its receipt doesn't
+  change when stakes or the Ace do. A run that takes the Ace counts straight away.
+- Deploy: run `scripts/deedTitles.js --apply` first (the live bot ignores deed titles), and once more
+  after. `sponsorMigrate.js --apply` is locked: it would overwrite the deeds.
+- Setting a title is only offered when a challenge is sponsored. A controller who takes over later
+  needs a way to rename it, which comes with 3b.
 
 **3b — Investing.**
 - `INVEST_LAUNCH` timestamp; `canInvest(db, member, deedId)`: a time on the deed by one of the

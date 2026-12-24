@@ -42,6 +42,12 @@ const database = admin.database();
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');
 const notify = args.includes('--notify');
+// Stage 3a made the deeds the only source for stakes and titles. This rebuilds them from the old
+// sponsorship records and overwrites them, so it would undo every later investment and title.
+if (apply) {
+    console.error('This migration ran on 2026-12-12 and must not run again: it would overwrite the deeds. A dry run still works.');
+    process.exit(1);
+}
 const outArg = args.find(a => a.startsWith('--out='))?.split('=')[1];
 
 // stage 0 (PR #45) went live here: every sponsor payout since is rent, and belongs on the ledger
