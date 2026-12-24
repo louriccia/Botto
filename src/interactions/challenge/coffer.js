@@ -1,4 +1,4 @@
-const { openCoffers, cofferEmbed, earnedItem, challengeContainer, challengeComponents, getBest, bribePerks, playButton, notYoursEmbed, COFFER_ID } = require('./functions.js');
+const { openCoffers, cofferEmbed, earnedItem, challengeContainer, challengeRows, getBest, bribePerks, playButton, notYoursEmbed, COFFER_ID } = require('./functions.js');
 const { postMessage } = require('../../discord.js');
 const { EmbedBuilder, MessageFlags } = require('discord.js');
 
@@ -57,5 +57,5 @@ exports.coffer = async function ({ current_challenge, interaction, user_profile,
     user_profile = db.user[user_key]?.random ?? user_profile
     const perks = bribePerks({ current_challenge, user_profile, member: member_id, db, client: interaction.client, member_roles: interaction.member?.roles?.cache })
     const container = await challengeContainer({ client: interaction.client, current_challenge, user_profile, profile_ref, best: getBest(db, current_challenge), name: botto_name, member: member_id, avatar: member_avatar, db, perks })
-    await interaction.editReply({ components: [...container, challengeComponents(current_challenge, user_profile, db, perks)], flags: MessageFlags.IsComponentsV2 })
+    await interaction.editReply({ components: [...container, ...challengeRows(current_challenge, user_profile, db, perks)], flags: MessageFlags.IsComponentsV2 })
 }
