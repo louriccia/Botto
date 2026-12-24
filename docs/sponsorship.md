@@ -880,7 +880,11 @@ shares the live database.
 - *Sorry About the Mess* pays holders with the effect 10% × their share of each rival investment,
   out of what would have been destroyed (§8).
 
-**3c — Grand Openings.**
+**3c — Grand Openings.** Built, not deployed. The bonuses and fees are in `src/data/challenge/opening.js`,
+the limit and pot payouts in `src/interactions/syndicate/opening.js`, and the shop item in
+`shop/grandopening.js`. The old random sponsorship (`shop/sponsorchallenge.js`, `sponsor.js`) is gone. When
+a pot is paid, the card says so; nothing is posted.
+
 - The shop's *Sponsor Challenge* stops rolling random challenges and loses its price. It keeps
   its 23-hour limit, counted from the syndicate's last opening. *Grand Opening* is two selects: the syndicate's 25 most recently invested-in challenges
   that it controls (newest investment first, from the `invest` ledger entries), then the bonus, each option labelled

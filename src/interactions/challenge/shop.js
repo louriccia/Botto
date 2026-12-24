@@ -11,7 +11,7 @@ exports.shop = async function ({ interaction, args, db, database, member_id, mem
 
     const shoptions = shopOptions({ user_profile, selection, player: member_id, db, selection }).map(o => ({ ...o, label: optionLabel(o) })).sort((a, b) => (Array.isArray(a.price) ? a.price[0] : a.price) - (Array.isArray(b.price) ? b.price[0] : b.price))
     const shoption = shoptions.find(o => o.value == selection[1]?.[0])
-    const price = shoption?.pricemap ? shoption.price[selection[2]?.[0]] : shoption?.price
+    const price = shoption?.pricemap ? shoption.price[selection[shoption.pricerow ?? 2]?.[0]] : shoption?.price
 
     //just update the shop if not buying
     if (args[2] !== 'purchase') {

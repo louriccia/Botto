@@ -16,6 +16,7 @@ const { inventorySections } = require('../../data/challenge/inventory.js')
 const { shoplines } = require('../../data/flavor/shop.js')
 const { swe1r_guild } = require('../../data/discord/guild.js')
 const { truguts } = require('../../data/challenge/trugut.js')
+const { opening_bonuses, openingLine } = require('../../data/challenge/opening.js')
 const heat_tuning = require('../../data/challenge/heat.js')
 const { hints } = require('../../data/challenge/hint.js')
 const { tips } = require('../../data/challenge/tip.js')
@@ -595,6 +596,10 @@ exports.generateChallengeDescription = function ({ current_challenge, db, user_p
     }
 
     desc = [exports.getFeedbackTally(db, current_challenge), (!current_challenge.completed && !current_challenge.rerolled ? expiration : ''), (current_challenge.predictions && !current_challenge.completed ? exports.getPredictors(current_challenge) : "")].filter(d => ![null, undefined, ''].includes(d)).join(" | ")
+    const opening = openingLine(current_challenge)
+    if (opening) {
+        desc = opening + (desc ? "\n" + desc : "")
+    }
     const sponsor_lines = exports.getSponsorsString(current_challenge, db)
     if (sponsor_lines) {
         desc += (desc ? "\n" : "") + sponsor_lines
@@ -816,7 +821,7 @@ exports.sponsorAchievement = function (db, member) {
     return Object.values(db.ch.deeds ?? {}).filter(d => exports.leadSponsor(db, d) == String(member)).length
 }
 
-//Bankroller Clan, once a member controls enough challenges: by publishing one or by investing
+//Bankroller Clan, once a member controls enough challenges: by investing
 exports.awardBankroller = function ({ interaction, db, member_id, user_profile, profile_ref, name, avatar } = {}) {
     const clan = achievement_data.bankroller_clan
     if (exports.sponsorAchievement(db, member_id) < clan.limit) {
@@ -2024,7 +2029,7 @@ exports.challengeContainer = async function ({ current_challenge, user_profile, 
     return [container]
 }
 
-exports.challengeProgression = function ({ current_challenge, submitted_time, goals, user_profile }) {
+exports.challengeProgression = function ({ current_challenge, submitted_time, goals, user_profile, xp_boost = 1 }) {
     if (!user_profile.progression) {
         return {
             racer: current_challenge.racer,
@@ -2033,7 +2038,7 @@ exports.challengeProgression = function ({ current_challenge, submitted_time, go
     }
     let rank = exports.goalTimeRank({ submitted_time, goals })
     let medal = goal_symbols[rank] ?? ""
-    let points = Math.max(5 - rank, 0)
+    let points = Math.max(5 - rank, 0) * xp_boost
     let previous_level = exports.convertLevel(user_profile.progression[current_challenge.racer] - points)
     let level = exports.convertLevel(user_profile.progression[current_challenge.racer])
     let levelup = previous_level.level !== level.level
@@ -2706,17 +2711,17 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
             options: exports.trackSelector({ customid: 'challenge_random_shop_2', placeholder: 'Select Tracks', min: 7, max: 7 })
         },
         {
-            label: `Sponsor Challenge`,
-            value: 'sponsorchallenge',
+            label: `Grand Opening`,
+            value: 'grandopening',
             pricemap: true,
-            price: { "0": circuits[0].sponsor, "1": circuits[1].sponsor, "2": circuits[2].sponsor, "3": circuits[3].sponsor },
-            description: "Sponsor a random challenge and earn truguts!",
-            info: "Sponsor a random challenge and earn 10% of what other racers win on it, split between its investors. Select a circuit to sponsor and generate your random challenge based on your current odds. Next, you'll get a chance to set a title. The fastest investor is the Ace: they take a fifth of its earnings, and theirs is the time racers chase.",
-            fields: [{ name: 'Additional Effect', value: "Complete the **Space Bar** collection to maximize your sponsor take: *Sorry About the Mess - Collect up to 10% of what rivals invest in your challenges*" }],
+            pricerow: 3, //the fee is the bonus's, in the second menu
+            price: Object.fromEntries(Object.entries(opening_bonuses).map(([key, b]) => [key, b.fee])),
+            description: "Open one of your challenges to everyone, with a bonus",
+            info: "Open a challenge your syndicate controls to everyone for 24 hours. Investors earn their usual cut from everyone who races it, and a bonus gives people a reason to.\n• Pick one of your 25 most recently invested-in challenges, then one bonus. The fee is charged when it opens.\n• A pot is split evenly between everyone who raced when the opening closes. If nobody does, you get it back.\n• You don't get your own bonus.\n• One Grand Opening a day.",
             emoji: {
-                name: "📣"
+                name: "🎉"
             },
-            options: exports.sponsorShopComponents(user_profile)
+            options: selection?.[1]?.[0] == 'grandopening' ? exports.openingComponents({ db, member: player, selection }) : undefined
         },
         {
             label: `Shuffle Banner`,
@@ -4609,60 +4614,36 @@ exports.navComponents = function ({ context, user_profile } = {}) {
     return [row1]
 }
 
-exports.sponsorEmbed = function (sponsorchallenge, user_profile, db) {
-    let title = sponsorchallenge?.title ?? ""
-    const sponsorEmbed = new EmbedBuilder()
-        .setTitle((title ? `*"${title}"*\n` : '') + exports.generateChallengeTitle(sponsorchallenge))
-        .setAuthor({ name: "Sponsored Challenge", iconURL: "https://em-content.zobj.net/thumbs/120/twitter/322/game-die_1f3b2.png" })
-        .setDescription("Step 1: Set a custom title\nStep 2: Publish your challenge and get players to complete it\nStep 3: Race it yourself -- the fastest investor is the Ace, who takes a fifth of its earnings and sets the time racers chase")
-        .setFooter({ text: "Truguts: 📀" + exports.currentTruguts(user_profile) })
-        .setColor("#ED4245")
-
-    let best = Object.values(db.ch.times).filter(t => exports.matchingChallenge(t, sponsorchallenge))
-    sponsorEmbed.addFields(
-        { name: "Goal Times", value: exports.goalTimeList(sponsorchallenge, null, best).list, inline: true },
-        { name: 'Best Times', value: exports.generateLeaderboard({ best, member: null, current_challenge: sponsorchallenge, db, user_profile }) ?? 'No times', inline: true }
-    )
-    return sponsorEmbed
-}
-
-exports.sponsorShopComponents = function (user_profile) {
-    const row = new ActionRowBuilder()
-    const circuit_selector = new StringSelectMenuBuilder()
+//A Grand Opening's two menus: which challenge, then which bonus
+exports.openingComponents = function ({ db, member, selection } = {}) {
+    //required here because opening.js needs this file
+    const choices = require('../syndicate/opening.js').openable(db, member)
+    const challenge_select = new StringSelectMenuBuilder()
         .setCustomId('challenge_random_shop_2')
-        .setPlaceholder("Select A Circuit")
+        .setPlaceholder(choices.length ? 'Which challenge?' : "You don't control any challenges yet")
         .setMinValues(1)
         .setMaxValues(1)
-    for (i = 0; i < circuits.length; i++) {
-        circuit_selector.addOptions(
-            {
-                label: circuits[i].name + " Circuit",
-                value: String(i),
-                description: "Cost: 📀" + number_with_commas(circuits[i].sponsor) + " | " + circuits[i].races + " Tracks",
-                emoji: {
-                    name: "📢"
-                },
+        .setDisabled(!choices.length)
+        .addOptions(choices.length ? choices.map(({ id, deed }) => {
+            const title = deed.title?.trim()
+            return {
+                label: (title || exports.setupName(deed)).slice(0, 100),
+                value: id,
+                description: ((title ? exports.setupName(deed) + ' · ' : '') + `📀${number_with_commas(deed.stakes[member])} invested`).slice(0, 100)
             }
-        )
-    }
-    row.addComponents(circuit_selector)
-    return [row]
-}
-
-exports.sponsorComponents = function (user_profile) {
-    const row1 = new ActionRowBuilder()
-    row1.addComponents(
-        new ButtonBuilder()
-            .setCustomId("challenge_random_sponsor_details")
-            .setLabel("Set Title")
-            .setStyle(ButtonStyle.Secondary)
-            .setEmoji('🏷️'),
-        new ButtonBuilder()
-            .setCustomId("challenge_random_sponsor_publish")
-            .setLabel("Publish Challenge")
-            .setStyle(ButtonStyle.Primary)
-            .setEmoji('📢'))
-    return [row1]
+        }) : [{ label: 'Race a challenge, then press Sponsor on its card', value: 'none' }])
+    const bonus_select = new StringSelectMenuBuilder()
+        .setCustomId('challenge_random_shop_3')
+        .setPlaceholder('Which bonus?')
+        .setMinValues(1)
+        .setMaxValues(1)
+        .addOptions(Object.entries(opening_bonuses).map(([value, b]) => ({
+            label: b.label,
+            value,
+            description: `${b.fee ? '📀' + number_with_commas(b.fee) : 'Free'} · ${b.description}`,
+            emoji: { name: b.emoji }
+        })))
+    return [new ActionRowBuilder().addComponents(challenge_select), new ActionRowBuilder().addComponents(bonus_select)]
 }
 
 exports.validateTime = function (time) {
@@ -5233,7 +5214,7 @@ exports.decayHeat = function ({ user_profile, profile_ref } = {}) {
 //coffer open rolls thousands of times against the same two. Left in here they turn one
 //click into minutes of blocked event loop, which is how a big Open All started timing out
 //every *other* interaction in the guild.
-exports.randomChallengeItem = function ({ user_profile, current_challenge, db, member_id, coffer, sarlacc, context } = {}) {
+exports.randomChallengeItem = function ({ user_profile, current_challenge, db, member_id, coffer, sarlacc, context, rarity_up = 0 } = {}) {
     const challenges_completed = context ? context.challenges_completed : Object.values(db.ch.times).filter(time => time.user == member_id).length
     let item_pool = []
     //A coffer inside a coffer is the one roll that hands back another four rolls, and it
@@ -5258,7 +5239,7 @@ exports.randomChallengeItem = function ({ user_profile, current_challenge, db, m
     //item rarity roll
     const rarity = Math.random()
     const tiers = ['common', 'uncommon', 'rare', 'legendary']
-    let tier = rarity < 0.60 ? 0 : rarity < 0.85 ? 1 : rarity < 0.95 ? 2 : 3
+    let tier = Math.min((rarity < 0.60 ? 0 : rarity < 0.85 ? 1 : rarity < 0.95 ? 2 : 3) + rarity_up, tiers.length - 1)
     let rarity_pool = []
 
     //if no items are available of the rolled rarity, cascade down the tiers

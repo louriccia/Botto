@@ -3,6 +3,7 @@ require('dotenv').config({ path: __dirname + '/../.env' })
 const { testing } = require('../config.js')
 
 const { dailyChallenge, monthlyChallenge, completeRepairs, refreshDailyReroll } = require("./interactions/challenge/functions.js")
+const { settleOpenings } = require('./interactions/syndicate/opening.js')
 const { swe1r_guild, test_guild } = require('./data/discord/guild.js')
 const { scan_streams } = require('./twitch.js')
 const { drops } = require('./auto/drops.js')
@@ -248,6 +249,8 @@ client.once(Events.ClientReady, async () => {
                 //corrects the label when a reroll changes the price
                 refreshDailyReroll({ client, db, challengesref: database.ref('challenge/challenges') })
                     .catch(err => console.error('[minuteUpdater] refreshDailyReroll failed:', err?.message ?? err))
+                settleOpenings({ client, db, database })
+                    .catch(err => console.error('[minuteUpdater] settleOpenings failed:', err?.message ?? err))
             }
         } catch (error) {
             reportError('Minute Updater', error);
