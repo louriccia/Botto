@@ -8,8 +8,8 @@ were built to pay sponsors truguts that nobody paid in. This replaces them with 
 that invest in **deeds** to exact challenge setups and sign **racers** to contracts, where every
 trugut a sponsor earns is one somebody else spent.
 
-**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47).**
-Everything past stage 2 (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
+**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49).**
+Everything past stage 3a (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
 called out where they appear.
 
 ---
@@ -847,7 +847,7 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 
 **Three PRs, each live and checked before the next.**
 
-**3a — Stakes drive everything (no new way to spend).** Built, not deployed.
+**3a — Stakes drive everything (no new way to spend).** **Shipped 2026-12-23 (PR #49).**
 - `sponsorHolders` reads `deeds/{id}/stakes`; rent splits by stake. For today's holders this
   barely moves anything, since every stake is still a circuit price.
 - The Ace: the investing syndicate whose racer (founder, until contracts) has the fastest time on
