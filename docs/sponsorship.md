@@ -8,8 +8,8 @@ were built to pay sponsors truguts that nobody paid in. This replaces them with 
 that invest in **deeds** to exact challenge setups and sign **racers** to contracts, where every
 trugut a sponsor earns is one somebody else spent.
 
-**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49).**
-Everything past stage 3a (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
+**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49); stage 3b shipped 2026-12-23.**
+Everything past stage 3b (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
 called out where they appear.
 
 ---
@@ -865,8 +865,8 @@ sponsors. Titles live on the records, not the deed. Stage 3 makes the deed the o
 - Setting a title is only offered when a challenge is sponsored. A controller who takes over later
   needs a way to rename it, which comes with 3b.
 
-**3b — Investing.** Built, not deployed. In `src/interactions/syndicate/investing.js`; the screens are in
-`syndicate.js`. `truguts.invest_launch` must be set to the moment it ships. The controller can also
+**3b — Investing.** **Shipped 2026-12-23.** In `src/interactions/syndicate/investing.js`; the screens are in
+`syndicate.js`. `truguts.invest_launch` is the moment it shipped. The controller can also
 rename a challenge from its page. The test bot posts takeovers (§5.5) to its own channel, because it
 shares the live database.
 
