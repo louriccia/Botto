@@ -11,6 +11,6 @@ exports.achievement_data = {
 
     big_time_swindler: { name: "Big-Time Swindler", description: "Earn or spend 1,000,000 total truguts", role: "844307520997949481", limit: 1000000, count: 0, collection: {}, array: [], missing: [] },
     bounty_hunter: { name: "Bounty Hunter", description: "Complete 25 bounties", role: "1074074050772615199", limit: 25, count: 0, collection: {}, array: [], missing: [] },
-    bankroller_clan: { name: "Bankroller Clan", description: "Sponsor 25 challenges", role: "1074073925258059808", limit: 25, count: 0, collection: {}, array: [], missing: [] },
+    bankroller_clan: { name: "Bankroller Clan", description: "Control 25 sponsored challenges", role: "1074073925258059808", limit: 25, count: 0, collection: {}, array: [], missing: [] },
     force_sight: { name: "Force Sight", description: "Make 10 predictions <1s over", role: "1074073801773559808", limit: 10, count: 0, collection: {}, array: [], missing: [] }
 }

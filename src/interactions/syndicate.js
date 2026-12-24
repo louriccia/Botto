@@ -1,5 +1,5 @@
-// Syndicates: a player's sponsoring body (docs/sponsorship.md §7). This is stage 2 -- the name,
-// the ledger and the views. Sponsors are still paid as stage 0 set it up; nothing here moves truguts.
+// Syndicates: a player's sponsoring body (docs/sponsorship.md §7): the name, the ledger and the
+// views. Nothing here moves truguts.
 //
 // One view, reached from /syndicates [name]. Under the syndicate's card:
 //   1. every syndicate, by earnings, paginated        syndicate_nav_<memberId>      (select)
@@ -22,8 +22,8 @@ const { truguts } = require('../data/challenge/trugut.js');
 const { number_with_commas, time_fix } = require('../generic.js');
 const { get_user_key_by_discord_id } = require('../user.js');
 const {
-    setupName, syndicateOf, syndicateNameTaken, defaultSyndicateName, leadSponsor, getSponsors,
-    generateChallengeTitle, deedId,
+    setupName, syndicateOf, syndicateNameTaken, defaultSyndicateName, leadSponsor, aceOf,
+    sponsorHolders, cutText, generateChallengeTitle,
 } = require('./challenge/functions.js');
 
 const COLOR = '#FAA61A';
@@ -41,16 +41,16 @@ const errorEmbed = (title, desc) => new EmbedBuilder().setTitle(`${WhyNobodyBuy}
 
 const HELP = [
     '**1.** Sponsor a challenge from the 🛒 shop: pick a circuit, and you get a random challenge to sponsor.',
-    `**2.** Whenever someone else races that exact challenge, its sponsors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** — taken from their winnings, never added on top.`,
-    '**3.** Your fastest time on it is the **sponsor time**. Racers who beat it get a bonus, once each.',
-    '**4.** Sponsors earn nothing on the Challenge of the Day, from players below level 5, or from their own runs.',
+    `**2.** Whenever someone else races that exact challenge, its investors split **${Math.round(truguts.sponsor_rent * 100)}% of what they win** by how much each invested. It comes out of their winnings, never on top.`,
+    `**3.** The fastest investor is the **Ace** ⏱️. The Ace takes **${Math.round(truguts.sponsor_ace * 100)}%** of those earnings off the top, and sets the time to beat: racers who beat it get a bonus, once each.`,
+    '**4.** Whoever invested the most **controls** the challenge and names it. Nobody earns on the Challenge of the Day, from players below level 5, or from their own runs.',
     '**5.** Your sponsorships are held through your **syndicate**. Name it, and give it an emoji and a motto, with ⚙️ in `/syndicates`.',
 ].join('\n');
 
 function helpEmbed() {
     return new EmbedBuilder()
         .setTitle('📢 How sponsoring works')
-        .setDescription(HELP + '\n\n-# Coming next: investing any amount, the Ace for the fastest sponsor, Garages, and signing racers to contracts.')
+        .setDescription(HELP + '\n\n-# Coming next: investing any amount, Grand Openings, Garages, and signing racers to contracts.')
         .setColor(COLOR);
 }
 
@@ -93,7 +93,8 @@ function rankedSyndicates(db) {
         .sort((a, b) => b.earned - a.earned || b.staked - a.staked || a.syndicate.name.localeCompare(b.syndicate.name));
 }
 
-// every sponsored setup a member holds, with their share, whether they lead it, and what it's paid them
+// every setup a member has invested in, with their share, whether they control it or are its Ace,
+// and what it's paid them
 function holdingsOf(db, member_id) {
     const now = Date.now();
     const byDeed = {};
@@ -108,6 +109,7 @@ function holdingsOf(db, member_id) {
                 stake: Number(d.stakes[member_id]),
                 share: Number(d.stakes[member_id]) / total,
                 lead: leadSponsor(db, d) == String(member_id),
+                ace: aceOf(db, d)?.member == String(member_id),
                 earned: entries.reduce((a, e) => a + e.amount, 0),
                 earned30: entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + e.amount, 0),
             };
@@ -147,15 +149,9 @@ function navSelect(db, member_id, page) {
     return new ActionRowBuilder().addComponents(select);
 }
 
-// What a sponsored challenge is called in a list: the title the sponsor gave it, or else the
-// challenge's own title as generateChallengeTitle writes it, made plain -- a select option can't
-// render its bold, its custom emoji or its emoji shortcodes.
-function sponsorTitle(db, id, member_id) {
-    const mine = Object.values(db.ch.sponsors ?? {})
-        .filter(s => s?.title && deedId(s) == id && (String(s.sponsor?.member ?? s.sponsor?.member_id ?? '') == String(member_id) || db.user?.[s.sponsor?.user]?.discordID == member_id))
-        .sort((a, b) => (Number(b.created) || 0) - (Number(a.created) || 0))[0];
-    return mine?.title?.trim() || null;
-}
+// What a sponsored challenge is called in a list: its title, or else the challenge's own as
+// generateChallengeTitle writes it, made plain -- a select option can't render its bold, its custom
+// emoji or its emoji shortcodes.
 function challengeName(deed) {
     return generateChallengeTitle({ track: deed.track, racer: deed.racer, conditions: { laps: 3, ...deed.conditions } })
         .replace(/<a?:\w+:\d+>/g, '')
@@ -174,8 +170,8 @@ function setupSelect(db, member_id, holdings) {
     return new ActionRowBuilder().addComponents(select
         .setPlaceholder(holdings.length > 25 ? `Top 25 of ${holdings.length} sponsored challenges, by earnings` : `${plural(holdings.length, 'sponsored challenge')}, by earnings`)
         .addOptions(holdings.slice(0, 25).map(h => ({
-            label: (sponsorTitle(db, h.id, member_id) ?? challengeName(h.deed)).slice(0, 100),
-            description: `${tg(h.earned)} earned · ${Math.round(h.share * 100)}% share${h.lead ? ' · lead sponsor' : ''}`.slice(0, 100),
+            label: (h.deed.title?.trim() || challengeName(h.deed)).slice(0, 100),
+            description: `${tg(h.earned)} earned · ${Math.round(h.share * 100)}% invested${h.lead ? ' · controls it' : ''}${h.ace ? ' · Ace ⏱️' : ''}`.slice(0, 100),
             value: h.id,
         }))));
 }
@@ -221,7 +217,7 @@ function syndicateView(db, member_id, { viewer_id = null, page } = {}) {
                 value: `**${tg(ledgerByMember(db)[member_id]?.total ?? earned)}** in all · ${tg(earned30)} in the last 30 days`,
                 inline: false,
             },
-            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · lead sponsor on **${holdings.filter(h => h.lead).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
+            { name: 'Sponsorships', value: holdings.length ? `**${plural(holdings.length, 'challenge')}** · controls **${holdings.filter(h => h.lead).length}** · Ace ⏱️ on **${holdings.filter(h => h.ace).length}** · ${tg(holdings.reduce((a, h) => a + h.stake, 0))} invested` : 'None yet. Sponsor a challenge from the 🛒 shop.', inline: false },
         );
 
     return { embeds: [embed], components: [navSelect(db, member_id, page), setupSelect(db, member_id, holdings), buttonRow(member_id)] };
@@ -232,25 +228,26 @@ function setupView(db, id) {
     if (!deed) {
         return { embeds: [errorEmbed('Not found', "That sponsorship doesn't exist any more.")] };
     }
-    const stakes = Object.entries(deed.stakes ?? {}).filter(([, v]) => Number(v) > 0);
-    const total = stakes.reduce((a, [, v]) => a + Number(v), 0);
-    const lead = leadSponsor(db, deed);
-    const setup = getSponsors({ track: deed.track, racer: deed.racer, conditions: deed.conditions }, db);
+    const holders = sponsorHolders({ current_challenge: deed, db });
+    const total = holders.reduce((a, h) => a + h.stake, 0);
+    const ace = aceOf(db, deed);
     const now = Date.now();
     const entries = Object.values(db.ch.ledger ?? {}).filter(e => e?.deed == id);
     const runs30 = Object.values(db.ch.times ?? {}).filter(t => t.date > now - DAY30 && t.track == deed.track && t.racer == deed.racer && t.conditions && ['laps', 'nu', 'mirror', 'skips', 'backwards'].every(k => (t.conditions[k] ?? false) == (deed.conditions?.[k] ?? false)));
 
-    const sponsorLines = stakes
-        .sort((a, b) => Number(b[1]) - Number(a[1]))
-        .map(([m, v]) => { const s = syndicateOf(db, m); return `${s.emoji} **${s.name}** — ${Math.round(Number(v) / total * 100)}% (${tg(v)})${m == lead ? ' · lead' : ''}`; });
+    const sponsorLines = holders.map(h => {
+        const s = syndicateOf(db, h.id);
+        return `${h.controls ? 'Controlled' : 'Backed'} by ${s.emoji} **${s.name}**${h.ace ? ' ⏱️' : ''} (${cutText(truguts.sponsor_rent * 100 * h.weight)}) · ${tg(h.stake)} invested, ${Math.round(h.stake / total * 100)}%`;
+    });
 
     const embed = new EmbedBuilder()
-        .setTitle(setupName(deed))
+        .setTitle(deed.title?.trim() ? `"${escapeMarkdown(deed.title.trim())}"` : setupName(deed))
+        .setDescription(deed.title?.trim() ? setupName(deed) : null)
         .setColor(COLOR)
         .addFields(
-            { name: 'Sponsors', value: sponsorLines.join('\n').slice(0, 1024) || 'None', inline: false },
+            { name: 'Investors', value: sponsorLines.join('\n').slice(0, 1024) || 'None', inline: false },
             { name: 'Earnings', value: `${tg(entries.reduce((a, e) => a + Number(e.amount), 0))} in all · ${Math.round(truguts.sponsor_rent * 100)}% of what other racers win here, none on the daily or below level 5`, inline: false },
-            { name: 'Sponsor time', value: setup.sponsor?.time ? `\`${time_fix(setup.sponsor.time)}\` by ${escapeMarkdown(setup.sponsor.name ?? '')}` : 'None yet: a sponsor has to race it', inline: true },
+            { name: 'Ace ⏱️', value: ace ? `${syndicateOf(db, ace.member).emoji} **${syndicateOf(db, ace.member).name}**, \`${time_fix(ace.time)}\`` : 'Nobody yet: an investor has to race it', inline: true },
             { name: 'Last 30 days', value: `${plural(runs30.length, 'run')} · ${tg(entries.filter(e => e.date > now - DAY30).reduce((a, e) => a + Number(e.amount), 0))} earned`, inline: true },
         );
     return { embeds: [embed] };

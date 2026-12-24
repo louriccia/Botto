@@ -58,7 +58,8 @@ exports.reroll = async function ({ interaction, current_challenge, current_chall
     //The reroll cost is split between the sponsors rather than paid to each in full, so a
     //setup with several sponsors no longer turns one reroll into several.
     const holders = sponsorHolders({ current_challenge, db }).filter(h => String(h.id) !== String(member_id))
-    const reroll_shares = splitByWeight(holders, cost)
+    //by investment alone: the Ace's cut is of winnings, and a reroll has none
+    const reroll_shares = splitByWeight(holders.map(h => ({ ...h, weight: h.stake })), cost)
     reroll_shares.forEach(share => {
         manageTruguts({ user_profile: db.user[share.user].random, profile_ref: userref.child(share.user).child("random"), transaction: 'd', amount: share.amount })
         current_challenge_ref.child('sponsors').child(share.id).child('earnings').set((current_challenge.sponsors?.[share.id]?.earnings ?? 0) + share.amount)

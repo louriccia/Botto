@@ -234,6 +234,8 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
     }
     if (winnings.rent.total) {
         ern.rent = winnings.rent.total
+        //who it went to, so the receipt still says so after the stakes or the Ace change
+        ern.rent_shares = Object.fromEntries(winnings.rent.shares.map(s => [s.id, { amount: s.amount, pct: s.pct }]))
     }
     current_challenge_ref.child("earnings").child(member_id).set(ern)
     total_revenue += winnings.earnings
