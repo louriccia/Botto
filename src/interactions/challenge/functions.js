@@ -8,6 +8,7 @@ const { racer_hints } = require('../../data/flavor/hints/racer.js')
 const { track_hints } = require('../../data/flavor/hints/track.js')
 const { mpQuotes } = require('../../data/flavor/multiplayer.js')
 
+const { repliesCollected } = require('../../auto/replies.js')
 const { banners } = require('../../data/discord/banner.js')
 const { number_with_commas, time_fix, capitalize, time_to_seconds, getRacerName, big_number, getTracks, getRandomElement } = require('../../generic.js')
 
@@ -2878,7 +2879,7 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
             value: 'suffer',
             price: 1000000,
             description: "Botto replies to messages containing a given phrase",
-            info: "Enter a word/phrase and a reply. Messages containing the phrase will automatically get an automatic reply from Botto.",
+            info: "Enter a word/phrase and a reply. Botto replies the first time each player says the phrase, and it counts toward the replies they've collected.",
             emoji: {
                 name: "💬"
             }
@@ -3622,6 +3623,7 @@ exports.profileEmbed = function ({ name, avatar, ach_report, user_profile, stats
     //     })
     // })
     let level = exports.playerLevel(Object.values(stats.racers).map(r => r.level))
+    const replies = repliesCollected(db, player)
     const profileEmbed = new EmbedBuilder()
         .setAuthor({ name: user_profile.name, iconURL: avatar })
         .setFooter({ text: '/challenge random: profile' })
@@ -3633,7 +3635,8 @@ exports.profileEmbed = function ({ name, avatar, ach_report, user_profile, stats
 Playtime: \`${time_fix(stats.times.total)}\`
 Longest Streak: \`${Math.max(...stats.totals.streaks)} Days\`
 Achievements: \`${Object.values(ach_report).filter(a => a.count >= a.limit).length}/${Object.values(ach_report).length}\`
-Items: \`${user_profile.items ? [...new Set(Object.values(user_profile.items).map(i => i.id))].length : 0}/218\`` +
+Items: \`${user_profile.items ? [...new Set(Object.values(user_profile.items).map(i => i.id))].length : 0}/218\`
+Botto Replies: \`${replies.count}/${replies.total}\`` +
                 `${bet_wins.length ? `\nBets: \`${bet_wins.filter(b => b).length}/${bet_wins.length}\`` : ''}`,
             inline: true
         }, {
