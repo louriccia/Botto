@@ -4,8 +4,9 @@ const { items } = require('../../data/challenge/item.js')
 const { raritysymbols } = require('../../data/challenge/rarity.js')
 
 const { EmbedBuilder } = require('discord.js');
-const { time_to_seconds, big_number } = require('../../generic.js');
-const { opening_bonuses, racerBonus } = require('../../data/challenge/opening.js');
+const { time_to_seconds, time_fix, big_number } = require('../../generic.js');
+const { opening_bonuses, racerBonus, beatsBounty } = require('../../data/challenge/opening.js');
+const { raceStreak } = require('./streaks.js');
 const { achievement_data } = require('../../data/challenge/achievement.js');
 const { swe1r_guild, test_guild } = require('../../data/discord/guild.js');
 const { WhyNobodyBuy } = require('../../data/discord/emoji.js');
@@ -195,6 +196,27 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         }
     }
 
+    //streaks: spend a shield on a missed day, and give a Streak saver's repair or shield. Before the
+    //payout, which pays by the day
+    const streak = raceStreak({
+        dates: Object.values(db.ch.times).filter(t => t.user == member_id).map(t => t.date),
+        date: submissiondata.date,
+        user_profile,
+        challenge: interaction.message.id,
+        saver: bonus == 'streak'
+    })
+    const streak_bridges = Object.fromEntries(streak.added.map(b => [profile_ref.child('streak_bridges').push().key, b]))
+    const streak_update = { streak_start: streak.run.start, streak_end: streak.run.end }
+    if (streak.shield !== !!user_profile.streak_shield) {
+        streak_update.streak_shield = streak.shield || null
+    }
+    Object.entries(streak_bridges).forEach(([key, b]) => { streak_update[`streak_bridges/${key}`] = b })
+    if (user_profile.streak_start && streak.run.start > user_profile.streak_end) { //streak broken
+        profile_ref.child("streaks").push(user_profile.streak_end - user_profile.streak_start)
+    }
+    profile_ref.update(streak_update)
+    user_profile = { ...user_profile, streak_bridges: { ...user_profile.streak_bridges, ...streak_bridges } }
+
     let total_revenue = 0
 
     //the saved sponsors and sponsor time are from the roll; a bribe may have moved the challenge
@@ -317,18 +339,6 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         }
     }
 
-    //handle streak
-    if (!user_profile.streak_start) { //no streak started
-        profile_ref.update({ streak_start: submissiondata.date, streak_end: submissiondata.date })
-    } else {
-        if (submissiondata.date - (1000 * 60 * 60 * 36) < user_profile.streak_end) { //streak continues
-            profile_ref.update({ streak_end: submissiondata.date })
-        } else { //streak broken
-            profile_ref.child("streaks").push(user_profile.streak_end - user_profile.streak_start)
-            profile_ref.update({ streak_start: submissiondata.date, streak_end: submissiondata.date })
-        }
-    }
-
     //level progression
     if (user_profile.progression) {
         let progression = JSON.parse(JSON.stringify(user_profile.progression))
@@ -391,12 +401,21 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
             //the summary names the racer itself
             .addFields({ name: 'Experience', value: fitField(progress.summary), inline: true })
 
-        const { pot } = opening_bonuses[bonus] ?? {}
+        const { pot, bounty } = opening_bonuses[bonus] ?? {}
+        const closes = `<t:${Math.round(current_challenge.created / 1000) + 24 * 60 * 60}:R>`
+        const target = `\`${time_fix(current_challenge.opening?.target)}\``
         if (bonus && bonus !== 'none') {
             const line = {
                 item: 'Your item is one rarity up.',
                 xp: 'You earned double racer XP.',
-            }[bonus] ?? `You're in for an even share of the 📀${big_number(pot)} pot, paid <t:${Math.round(current_challenge.created / 1000) + 24 * 60 * 60}:R>.`
+                streak: {
+                    repaired: `Your broken streak is back: **${streak.run.days} day${streak.run.days == 1 ? '' : 's'}** and counting.`,
+                    shield: 'You got a 🛡️ streak shield. It saves your streak the next time you miss a day.',
+                    held: 'You had no streak to repair, and you already hold a 🛡️ streak shield.',
+                }[streak.outcome],
+            }[bonus] ?? (!bounty ? `You're in for an even share of the 📀${big_number(pot)} pot, paid ${closes}.`
+                : beatsBounty(current_challenge, time) ? `You beat ${target}! You're in for an even share of the 📀${big_number(pot)} bounty, paid ${closes}.`
+                    : `Beat ${target} for an even share of the 📀${big_number(pot)} bounty. You can submit a faster time until it closes ${closes}.`)
             receiptEmbed.addFields({ name: '🎉 Grand Opening', value: line, inline: false })
         }
 

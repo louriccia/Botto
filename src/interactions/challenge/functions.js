@@ -18,6 +18,7 @@ const { shoplines } = require('../../data/flavor/shop.js')
 const { swe1r_guild } = require('../../data/discord/guild.js')
 const { truguts } = require('../../data/challenge/trugut.js')
 const { opening_bonuses, openingLine } = require('../../data/challenge/opening.js')
+const { streakRuns, streakBridges } = require('./streaks.js')
 const heat_tuning = require('../../data/challenge/heat.js')
 const { hints } = require('../../data/challenge/hint.js')
 const { tips } = require('../../data/challenge/tip.js')
@@ -1231,40 +1232,33 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
     //streak bonus
     let challengehistory = Object.values(db.ch.times).filter(c => c.user == member && c.date < current_challenge.created).sort((a, b) => b.date - a.date)
     let streak = {
-        day: {
-            streak: 0,
-            last: current_challenge.created
-        },
         challenge: {
             streak: 0,
             last: current_challenge.created
         }
     }
-    let day_streaking = true
     let challenge_streaking = true
     for (let i = 0; i < challengehistory.length; i++) {
         let date = challengehistory[i].date
-        if (date > streak.day.last - 1000 * 60 * 60 * 36) {
-            streak.day.last = date
-            streak.day.streak++
-        } else {
-            day_streaking = false
-        }
         if (date > streak.challenge.last - 1000 * 60 * 30) {
             streak.challenge.last = date
             streak.challenge.streak++
         } else {
             challenge_streaking = false
         }
-        if (!day_streaking && !challenge_streaking) {
+        if (!challenge_streaking) {
             i = challengehistory.length
         }
     }
-    let day_streak = Math.floor((current_challenge.created - streak.day.last) / (1000 * 60 * 60 * 24))
+    const bridges = streakBridges(user_profile, current_challenge)
+    const day_streak = streakRuns([...challengehistory.map(c => c.date), current_challenge.created], bridges).at(-1)?.days ?? 0
+    //what this race did to the streak: a repair says more than a shield, if it was both
+    const saved = ['repair', 'shield'].find(kind => bridges.some(b => b.kind == kind && b.challenge == current_challenge.message))
+    const saved_note = { repair: ' (repaired)', shield: ' (🛡️ shield used)' }[saved] ?? ''
     let challenge_streak = streak.challenge.streak + 1
 
     if (day_streak) {
-        earnings += `\`+📀${number_with_commas(truguts.day_streak * day_streak)}\` ${day_streak}-Day Streak\n`
+        earnings += `\`+📀${number_with_commas(truguts.day_streak * day_streak)}\` ${day_streak}-Day Streak${saved_note}\n`
         earnings_subtotal += truguts.day_streak * day_streak
     }
     if (challenge_streak > 1) {
@@ -2719,7 +2713,7 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
             pricerow: 3, //the fee is the bonus's, in the second menu
             price: Object.fromEntries(Object.entries(opening_bonuses).map(([key, b]) => [key, b.fee])),
             description: "Open one of your challenges to everyone, with a bonus",
-            info: "Open a challenge your syndicate controls to everyone for 24 hours. Investors earn their usual cut from everyone who races it, and a bonus gives people a reason to.\n• Pick one of your 25 most recently invested-in challenges, then one bonus. The fee is charged when it opens.\n• A pot is split evenly between everyone who raced when the opening closes. If nobody does, you get it back.\n• You don't get your own bonus.\n• One Grand Opening a day.",
+            info: "Open a challenge your syndicate controls to everyone for 24 hours. Investors earn their usual cut from everyone who races it, and a bonus gives people a reason to.\n• Pick one of your 25 most recently invested-in challenges, then one bonus. The fee is charged when it opens.\n• A pot is split evenly between everyone who raced when the opening closes. If nobody does, you get it back.\n• An Ace bounty is a pot for everyone who beats the Ace's time from when it opened.\n• Streak saver repairs a racer's latest day streak if it broke in the last 30 days, once every 30 days. Everyone else gets a 🛡️ shield that covers their next missed day.\n• You don't get your own bonus.\n• One Grand Opening a day.",
             emoji: {
                 name: "🎉"
             },
@@ -3633,7 +3627,7 @@ exports.profileEmbed = function ({ name, avatar, ach_report, user_profile, stats
             name: 'Overview',
             value: `Challenges: \`${stats.totals.total}\`
 Playtime: \`${time_fix(stats.times.total)}\`
-Longest Streak: \`${Math.max(...stats.totals.streaks)} Days\`
+Longest Streak: \`${Math.max(0, ...stats.totals.streaks)} Days\`${user_profile.streak_shield ? ' 🛡️' : ''}
 Achievements: \`${Object.values(ach_report).filter(a => a.count >= a.limit).length}/${Object.values(ach_report).length}\`
 Items: \`${user_profile.items ? [...new Set(Object.values(user_profile.items).map(i => i.id))].length : 0}/218\`
 Botto Replies: \`${replies.count}/${replies.total}\`` +
@@ -3880,10 +3874,6 @@ exports.getStats = function ({ db, member_id, user_profile } = {}) {
         }
         stats.tracks[i] = { plays: 0, likes: 0, dislikes: 0 }
     }
-    let streak = {
-        start: null,
-        end: null
-    }
 
     //get trugut stats
     stats.bonuses.total_earnings = user_profile.truguts_earned
@@ -3909,21 +3899,9 @@ exports.getStats = function ({ db, member_id, user_profile } = {}) {
 
     const times = Object.values(db.ch.times)
 
-    times.filter(challenge => !Array.isArray(challenge.track) && challenge.user == member_id).forEach(challenge => {
-        //manage streak
-        if (streak.start === null) {
-            streak.start = challenge.date
-        }
-        if (streak.end === null) {
-            streak.end = challenge.date
-        } else if (challenge.date - (1000 * 60 * 60 * 36) < streak.end) { //streak continues
-            streak.end = challenge.date
-        } else { //streak broken
-            stats.totals.streaks.push(Math.floor((streak.end - streak.start) / 1000 / 60 / 60 / 24))
-            streak.start = challenge.date
-            streak.end = challenge.date
-        }
-
+    const raced = times.filter(challenge => !Array.isArray(challenge.track) && challenge.user == member_id)
+    stats.totals.streaks = streakRuns(raced.map(c => c.date), streakBridges(user_profile)).map(s => s.days)
+    raced.forEach(challenge => {
         //generic stats
         stats.totals.total++
         stats.times.total += Number(challenge.time)
@@ -3997,7 +3975,6 @@ exports.getStats = function ({ db, member_id, user_profile } = {}) {
             stats.bonuses.pbs++
         }
     })
-    stats.totals.streaks.push(Math.floor((streak.end - streak.start) / 1000 / 60 / 60 / 24))
     Object.values(db.ch.feedback).filter(f => f.user == member_id).forEach(f => {
         if (f.feedback == '👍') {
             stats.racers[String(f.racer)].likes++

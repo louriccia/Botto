@@ -1,4 +1,4 @@
-const { initializeChallenge, updateChallenge } = require('../functions.js');
+const { initializeChallenge, updateChallenge, aceOf } = require('../functions.js');
 const { openable, nextOpening } = require('../../syndicate/opening.js');
 const { opening_bonuses } = require('../../../data/challenge/opening.js');
 const { swe1r_guild } = require('../../../data/discord/guild.js');
@@ -22,6 +22,11 @@ exports.grandopening = async function ({ interaction, db, database, member_id, m
     if (next) {
         return refuse('Patience Viceroy, patience.', `A syndicate can hold one Grand Opening a day. Your next one can be <t:${Math.round(next / 1000)}:R>.`)
     }
+    //a bounty's target is the Ace's time now: it stays put if a faster investor turns up later
+    const target = opening_bonuses[bonus].bounty ? aceOf(db, pick.deed)?.time : null
+    if (opening_bonuses[bonus].bounty && !target) {
+        return refuse('No Ace to beat', "None of this challenge's investors has a time on it, so there's nothing to beat. Race it first, or pick another bonus.")
+    }
     if (opening_now.has(member_id)) {
         return refuse('One at a time', 'Your Grand Opening is already on its way.')
     }
@@ -32,7 +37,7 @@ exports.grandopening = async function ({ interaction, db, database, member_id, m
         const current_challenge = {
             ...initializeChallenge({ user_profile, member_id, type: 'private', name: botto_name, avatar: member_avatar, user: user_key, db, interaction }),
             type: 'open', track, racer, conditions: { ...conditions },
-            opening: { member: String(member_id), user: user_key, bonus },
+            opening: { member: String(member_id), user: user_key, bonus, ...(target ? { target } : {}) },
         }
         delete current_challenge.player
 

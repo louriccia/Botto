@@ -3,7 +3,7 @@
 
 const { ServerValue } = require('firebase-admin').database;
 const { editMessage } = require('../../discord.js');
-const { opening_bonuses, racerBonus } = require('../../data/challenge/opening.js');
+const { opening_bonuses, racerBonus, beatsBounty } = require('../../data/challenge/opening.js');
 const { get_user_key_by_discord_id } = require('../../user.js');
 const functions = require('../challenge/functions.js');
 
@@ -37,7 +37,8 @@ exports.nextOpening = function (db, member) {
     return next > Date.now() ? next : null;
 };
 
-// Every minute: split each pot whose opening has closed between whoever raced it, or give it back
+// Every minute: split each pot whose opening has closed between whoever raced it, or for
+// a bounty whoever beat its target, or give it back
 exports.settleOpenings = async function ({ client, database, db }) {
     if (!functions.challengeMirrorReady(db)) return;
     // a minute's grace, so a time sent in at the last second is in
@@ -49,9 +50,11 @@ exports.settleOpenings = async function ({ client, database, db }) {
         const { committed } = await claim.transaction(current => current ? undefined : Date.now());
         if (!committed) continue;
         try {
-            const pot = opening_bonuses[challenge.opening.bonus].pot;
-            const racers = Object.keys(challenge.submissions ?? {})
-                .filter(m => racerBonus(challenge, m))
+            const { pot, bounty } = opening_bonuses[challenge.opening.bonus];
+            // the time on record, not the submission's copy, which an edited time doesn't change
+            const racers = Object.entries(challenge.submissions ?? {})
+                .filter(([m, s]) => racerBonus(challenge, m) && (!bounty || beatsBounty(challenge, db.ch.times[s.id]?.time)))
+                .map(([m]) => m)
                 .map(m => ({ user: get_user_key_by_discord_id(db, m), weight: 1 }))
                 .filter(r => r.user);
             const update = {};
