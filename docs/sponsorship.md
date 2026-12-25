@@ -8,8 +8,8 @@ were built to pay sponsors truguts that nobody paid in. This replaces them with 
 that invest in **deeds** to exact challenge setups and sign **racers** to contracts, where every
 trugut a sponsor earns is one somebody else spent.
 
-**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49); stage 3b shipped 2026-12-23 (PR #50); stage 3c shipped 2026-12-24.**
-Everything past stage 3c (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
+**Status: stages 0 and 1 shipped 2026-09-27 (PRs #45, #46); stage 2 shipped 2026-12-12 (PR #47); stage 3a shipped 2026-12-23 (PR #49); stage 3b shipped 2026-12-23 (PR #50); stages 3c and 3d shipped 2026-12-24.**
+Everything past stage 3d (§13) is plan. Every number is a starting value, not a measurement; the ones most likely to move are
 called out where they appear.
 
 ---
@@ -247,6 +247,24 @@ earns their cut from the traffic.
 | 🎁 **Item boost** | an item drop one rarity up, even if they've raced this challenge before | 📀25,000, destroyed |
 | ⭐ **XP boost** | double racer XP, so up to 5 extra | 📀50,000, destroyed |
 | 📀 **Trugut pot** | an even share of the pot, paid when it closes | 📀100k, 📀1M, 📀10M, 📀100M or 📀1B — a transfer; refunded if nobody else races |
+| 🛡️ **Streak saver** | their broken day streak back, or a shield for their next missed day | 📀25,000, destroyed |
+| 🎯 **Ace bounty** | an even share of the bounty if they beat the Ace's time, paid when it closes | 📀100k, 📀1M or 📀10M — a transfer; refunded if nobody beats it |
+
+**Streak saver.** It's for racers who have drifted away: a personal reason to come back, which costs
+the economy little (a day streak pays 📀25 a day before multipliers).
+- **Repair:** the racer's latest streak of a day or more comes back if it broke in the last 30 days.
+  The missed days don't count toward it. Once per racer every 30 days.
+- **Shield:** anyone with nothing to repair gets a 🛡️ instead. It's spent by itself the next time they
+  miss one day, and kept if they miss more. They hold one at most.
+- Bridged gaps are kept at `users/{key}/random/streak_bridges`; the payout and the profile both work
+  streaks out from the times and those (`src/interactions/challenge/streaks.js`). An old receipt
+  ignores later repairs.
+
+**Ace bounty.** Pots reward turning up; this rewards speed.
+- **The target is the Ace's time when it opens**, saved on the challenge, so it doesn't move when a
+  faster investor posts a time. With no Ace there's no bounty, and nothing is charged.
+- Times are read when it closes, so a racer can keep improving until then. A tie doesn't win.
+- A sponsor with a slow time makes it easy to win, but it's their own money.
 
 The bonus is on the card (`🎉 Grand Opening · 📀10M pot`) and on each racer's receipt. The numbers
 come from the 2026-12-23 audit below.
@@ -911,6 +929,10 @@ a pot is paid, the card says so; nothing is posted.
   syndicate every 23 hours, and no bonus for the opener (§5.4).
 
 Nothing is left open before building.
+
+**3d — Streak saver and Ace bounty.** **Shipped 2026-12-24.** Two more Grand Opening bonuses (§5.4).
+The profile's Longest Streak now sorts races by date first; some were stored out of order, which cut
+those streaks short.
 
 ### Stage 4 — Garages
 The Garage rate, the cap and the rate shown on cards. Tuned once stage 3 has built real holdings.
