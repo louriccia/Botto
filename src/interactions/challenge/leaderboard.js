@@ -5,34 +5,13 @@ const { planets } = require('../../data/sw_racer/planet.js')
 
 const { console_emojis } = require('../../data/discord/emoji.js')
 const { time_fix, randomErrorMessage } = require('../../generic.js')
+const { condition_options } = require('./data.js')
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } = require('discord.js');
 
 const die_icon = "https://emojipedia-us.s3.dualstack.us-west-1.amazonaws.com/thumbs/120/twitter/282/game-die_1f3b2.png"
 const playable_racers = 23
 const positions = ["<:P1:671601240228233216>", "<:P2:671601321257992204>", "<:P3:671601364794605570>", "4th", "5th", "6th", "7th", "8th", "9th", "10th"]
-
-// Every option in the Conditions select. Keys sharing a `group` are alternatives:
-// picking none of a group means "either" rather than "nothing matches". The
-// groups listed in `filter_groups` below describe the run itself; the rest
-// (My Runs Only, Has Proof) just narrow the list and are handled on their own.
-const condition_options = {
-    mu: { label: "Upgrades", group: "nu", match: false },
-    nu: { label: "No Upgrades", group: "nu", match: true },
-    ft: { label: "Full Track", group: "skips", match: false },
-    skips: { label: "Skips", group: "skips", match: true },
-    unmirr: { label: "Unmirrored", group: "mirror", match: false },
-    mirr: { label: "Mirrored", group: "mirror", match: true },
-    fwd: { label: "Forward", group: "backwards", match: false },
-    bwd: { label: "Backwards", group: "backwards", match: true },
-    lap1: { label: "1-Lap", group: "laps", match: 1 },
-    lap2: { label: "2-Laps", group: "laps", match: 2 },
-    lap3: { label: "3-Laps", group: "laps", match: 3 },
-    lap4: { label: "4-Laps", group: "laps", match: 4 },
-    lap5: { label: "5-Laps", group: "laps", match: 5 },
-    proof: { label: "Has Proof", group: "proof" },
-    user: { label: "My Runs Only", group: "user" }
-}
 
 const default_conditions = ["mu", "nu", "ft", "skips", "unmirr", "mirr", "fwd", "bwd", "lap3"]
 
