@@ -7,6 +7,7 @@ const { EmbedBuilder } = require('discord.js');
 const { time_to_seconds, time_fix, big_number } = require('../../generic.js');
 const { opening_bonuses, racerBonus, beatsBounty } = require('../../data/challenge/opening.js');
 const { raceStreak } = require('./streaks.js');
+const { announceMilestone } = require('./firsts.js');
 const { achievement_data } = require('../../data/challenge/achievement.js');
 const { swe1r_guild, test_guild } = require('../../data/discord/guild.js');
 const { WhyNobodyBuy } = require('../../data/discord/emoji.js');
@@ -264,6 +265,12 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         //who it went to, so the receipt still says so after the stakes or the Ace change
         ern.rent_shares = Object.fromEntries(winnings.rent.shares.map(s => [s.id, { amount: s.amount, pct: s.pct }]))
     }
+    if (winnings.wear.rate < 1) {
+        ern.wear = winnings.wear
+    }
+    if (winnings.first.rarity) {
+        ern.first = { amount: winnings.first.amount, rarity: winnings.first.rarity }
+    }
     current_challenge_ref.child("earnings").child(member_id).set(ern)
     total_revenue += winnings.earnings
 
@@ -343,7 +350,7 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
     if (user_profile.progression) {
         let progression = JSON.parse(JSON.stringify(user_profile.progression))
         let player_level = playerLevel(user_profile.progression).level
-        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile, xp_boost })
+        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile, xp_boost, wear: winnings.wear.rate })
         let level = convertLevel(user_profile.progression[progress.racer]).level
         progression[progress.racer] += progress.points
         let new_player_level = playerLevel(progression)
@@ -381,6 +388,8 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
     }
 
 
+    announceMilestone({ client: interaction.client, db, submission: submissiondata })
+
     //update objects
     current_challenge = db.ch.challenges[interaction.message.id]
     user_profile = db.user[user_key].random //update user_profile
@@ -394,7 +403,7 @@ exports.submit = async function ({ current_challenge, current_challenge_ref, int
         interaction.editReply(submit_reply)
     } else {
         editMessage(interaction.client, current_challenge.channel, current_challenge.message, submit_reply)
-        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile, xp_boost })
+        let progress = challengeProgression({ current_challenge, submitted_time: time, goals, user_profile, xp_boost, wear: winnings.wear.rate })
         const receiptEmbed = new EmbedBuilder()
             .addFields({ name: 'Winnings', value: winnings.receipt, inline: true })
             .setFooter({ text: `Truguts: 📀${currentTruguts(user_profile)}` })
