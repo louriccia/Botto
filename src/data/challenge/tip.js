@@ -15,7 +15,7 @@ exports.tips = [
     "The default conditions are max upgrades, 3-lap, full track",
     "Get a 📀" + truguts.beat_opponent + " bonus for beating another player's best time",
     "Get a 📀" + truguts.personal_best + " bonus for beating your own best time",
-    "Get a 📀" + truguts.first + " bonus for being the first to complete a challenge",
+    "Be the first to race a challenge for a trugut bonus. It grows every hour until someone takes it, and pays up to " + truguts.first_pot.rarity + "x where few are left",
     "You could win up to 📀" + number_with_commas(truguts.bonus.basic) + " bonus for completing a :dart: Challenge Bounty",
     "Earn a 📀" + truguts.non_standard + " bonus for completing non-standard challenges",
     "After rolling a challenge, you can bribe Botto for a specific track or racer",

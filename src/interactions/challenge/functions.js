@@ -19,6 +19,7 @@ const { swe1r_guild } = require('../../data/discord/guild.js')
 const { truguts } = require('../../data/challenge/trugut.js')
 const { opening_bonuses, openingLine } = require('../../data/challenge/opening.js')
 const { streakRuns, streakBridges } = require('./streaks.js')
+const { firstBonus, firstLine } = require('./firsts.js')
 const heat_tuning = require('../../data/challenge/heat.js')
 const { hints } = require('../../data/challenge/hint.js')
 const { tips } = require('../../data/challenge/tip.js')
@@ -866,7 +867,7 @@ exports.generateLeaderboard = function ({ best, member, current_challenge, db, u
     const leader = exports.leaderTime(best)
     const gap = (time) => exports.timeGap({ time, leader, show: exports.showsSetting(user_profile, 'timediff') })
     if (!best.length) {
-        return `:snowflake: \`📀 ${number_with_commas(truguts.first)}\``
+        return firstLine({ db, current_challenge })
     }
     let pos = ["<:P1:671601240228233216> ", "<:P2:671601321257992204> ", "<:P3:671601364794605570> ", "4th ", "5th ", "6th ", "7th ", "8th ", "9th ", "10th "]
     let leaderboard = []
@@ -1266,21 +1267,31 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
         earnings_subtotal += truguts.challenge_streak * challenge_streak
     }
 
-    let first = true, pb = false, beat = []
-    for (let i = 0; i < best.length; i++) {
-        if (best[i].date < submitted_time.date) {
-            first = false
-            if (best[i].user == member && best[i].date !== submitted_time.date && submitted_time.time < best[i].time) {
-                pb = true
-            }
+    //a PB beats every earlier run of theirs, not just one of them
+    const time = Number(submitted_time.time)
+    const earlier = best.filter(b => b.date < submitted_time.date)
+    //the first run of a challenge: worked out when it's paid and read back after, like rent. A daily
+    //pays everyone who races it that day, as it always has; anything else pays only the one player
+    const pooled = !no_rival && !['cotd', 'cotm'].includes(current_challenge.type) && current_challenge.created >= truguts.first_pot.launch
+    const first = !pooled ? { amount: earlier.length ? 0 : truguts.first }
+        : !settle ? current_challenge.earnings?.[member]?.first ?? { amount: 0 }
+            : best.some(b => b.challenge !== submitted_time.challenge || String(b.user) !== String(member)) ? { amount: 0 }
+                : firstBonus({ db, current_challenge })
+    const previous = Math.min(...earlier.filter(b => String(b.user) == String(member)).map(b => Number(b.time)))
+    const pb = Number.isFinite(previous) && time < previous
+    //each opponent's best time, and whether this run beats it. The Bop pays once per time beaten: not
+    //again on later runs, until the opponent sets a new one
+    const opponents = {}
+    best.filter(b => String(b.user) !== String(member)).forEach(b => {
+        if (!(Number(opponents[b.user]?.time) <= Number(b.time))) {
+            opponents[b.user] = b
         }
-        if (best[i].user !== member && Number(submitted_time.time) - Number(best[i].time) < 0 && !beat.map(b => String(b.user)).includes(String(best[i].user))) {
-            beat.push(best[i])
-        }
-    }
-    if (first) {
-        earnings += `\`+📀${number_with_commas(truguts.first)}\` :snowflake:\n`
-        earnings_subtotal += truguts.first
+    })
+    const beat = Object.values(opponents).filter(b => time < Number(b.time))
+    const bops = beat.filter(b => !(previous < Number(b.time)))
+    if (first.amount) {
+        earnings += `\`+📀${number_with_commas(first.amount)}\` :snowflake:${first.rarity ? ` First to race (×${Number(first.rarity.toFixed(1))} rarity)` : ''}\n`
+        earnings_subtotal += first.amount
     }
 
     //non standard bonus
@@ -1314,9 +1325,9 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
         earnings += `\`+📀${number_with_commas(truguts.extra_long)}\` Extra Long\n`
         earnings_subtotal += truguts.extra_long
     }
-    if (beat.length) {
-        earnings += `\`+📀${number_with_commas(truguts.beat_opponent)} × ${beat.length}\` Bop\n`
-        earnings_subtotal += truguts.beat_opponent * beat.length
+    if (bops.length) {
+        earnings += `\`+📀${number_with_commas(truguts.beat_opponent)} × ${bops.length}\` Bop\n`
+        earnings_subtotal += truguts.beat_opponent * bops.length
     }
 
     //rival, bitter_rivalry
@@ -1414,6 +1425,22 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
         earnings_total *= penalty_spec.earnings
     }
 
+    //Played Out: the same challenge again and again pays less, unless it's a new best. Like rent, worked
+    //out when the run is paid and read back after, so a receipt keeps saying what was paid
+    let wear = { rate: 1 }
+    if (!no_rival) {
+        wear = settle
+            ? exports.challengeWear({ current_challenge, best, member, db })
+            : current_challenge.earnings?.[member]?.wear ?? wear
+        if (settle && pb) {
+            wear.rate = 1
+        }
+    }
+    if (wear.rate < 1) {
+        multipliers += `\`×${wear.rate}\` *<:JabbaSleep:850463205611667487>Played Out* (run ${wear.run} in ${truguts.wear.days} days)\n`
+        earnings_total *= wear.rate
+    }
+
     earnings_total = Math.round(earnings_total)
 
     //sabotage, only one can be triggered
@@ -1452,11 +1479,35 @@ exports.challengeWinnings = function ({ current_challenge, submitted_time, user_
 
     //earnings stays the pre-sabotage, pre-rent total: the payout splits the saboteur's cut
     //off it first, then takes rent.total out of what's left
-    let winnings = { earnings: earnings_total, receipt: exports.alignReceipt(earnings), rent }
+    let winnings = { earnings: earnings_total, receipt: exports.alignReceipt(earnings), rent, wear, first }
     if (sabotage) {
         winnings.sabotage = sabotagekey
     }
     return winnings
+}
+
+//How worn out this challenge is for one player: the share of winnings and racer XP their next run of
+//it pays, and which run in the window that is. `best` is getBest for the challenge. Dailies and
+//monthlies never wear, and don't use up a full-pay run of the same challenge either.
+exports.challengeWear = function ({ current_challenge, best, member, db } = {}) {
+    const { days, free, step, floor, launch } = truguts.wear
+    const daily = type => ['cotd', 'cotm'].includes(type)
+    if (daily(current_challenge.type)) {
+        return { rate: 1, run: 1 }
+    }
+    const since = Math.max(launch, current_challenge.created - days * 24 * 60 * 60 * 1000)
+    const run = 1 + (best ?? []).filter(b => String(b.user) == String(member) && b.date >= since && b.date < current_challenge.created
+        && !daily(db.ch.challenges?.[b.challenge]?.type)).length
+    return { rate: run > free ? Math.max(floor, step ** (run - free)) : 1, run }
+}
+
+//The warning on a private card before it's raced, or nothing if the run pays in full
+exports.wearLine = function ({ current_challenge, best, db } = {}) {
+    if (current_challenge.type != 'private' || current_challenge.completed || current_challenge.rerolled) {
+        return ''
+    }
+    const { rate, run } = exports.challengeWear({ current_challenge, best, member: current_challenge.player?.member, db })
+    return rate < 1 ? `<:JabbaSleep:850463205611667487> **Played Out** · Run ${run} of this challenge in ${truguts.wear.days} days. Winnings and XP pay \`×${rate}\` unless you beat your best time.` : ''
 }
 
 exports.getBest = function (db, current_challenge) {
@@ -1767,11 +1818,16 @@ exports.challengeEmbed = async function ({ current_challenge, user_profile, prof
         return challengeEmbed
     }
 
+    let winnings = null
     if (current_challenge.completed && ['private', 'abandoned'].includes(current_challenge.type)) {
-        let winnings = exports.challengeWinnings({ current_challenge, user_profile, profile_ref, submitted_time, best, goals, member, db, client })
+        winnings = exports.challengeWinnings({ current_challenge, user_profile, profile_ref, submitted_time, best, goals, member, db, client })
         challengeEmbed
             .addFields({ name: "Winnings", value: winnings.receipt.slice(0, 1024), inline: true })
     } else {
+        const wear_line = exports.wearLine({ current_challenge, best, db })
+        if (wear_line) {
+            challengeEmbed.addFields({ name: '\u200b', value: wear_line, inline: false })
+        }
         challengeEmbed.addFields({ name: "Goal Times", value: goals.list.slice(0, 1024), inline: true })
     }
 
@@ -1786,7 +1842,7 @@ exports.challengeEmbed = async function ({ current_challenge, user_profile, prof
     challengeEmbed.addFields({ name: "Best Times", value: exports.generateLeaderboard({ best, member, current_challenge, db, user_profile }).slice(0, 1024), inline: true })
     if (current_challenge.completed && ['private', 'abandoned'].includes(current_challenge.type)) {
         if (exports.showsSetting(user_profile, 'level')) {
-            let progression = exports.challengeProgression({ current_challenge, submitted_time, goals, user_profile })
+            let progression = exports.challengeProgression({ current_challenge, submitted_time, goals, user_profile, wear: winnings.wear.rate })
             challengeEmbed
                 //the summary names the racer itself
                 .addFields({ name: 'Experience', value: exports.fitField(progression.summary), inline: true })
@@ -1864,7 +1920,7 @@ exports.challengeLeaderboardV2 = function ({ current_challenge, best, member, db
 
     //first-time bonus
     if (!best.length) {
-        rows.push({ time: Infinity, string: `-# :snowflake: \`📀 ${number_with_commas(truguts.first)}\`` })
+        rows.push({ time: Infinity, string: `-# ${firstLine({ db, current_challenge })}` })
     }
 
     //predictions
@@ -1951,6 +2007,11 @@ exports.challengeContainer = async function ({ current_challenge, user_profile, 
     let goals = exports.goalTimeList(current_challenge, user_profile, best)
     const completed_view = current_challenge.completed && ['private', 'abandoned'].includes(current_challenge.type)
 
+    const wear_line = exports.wearLine({ current_challenge, best, db })
+    if (wear_line) {
+        container.addTextDisplayComponents(new TextDisplayBuilder().setContent(wear_line))
+    }
+
     //Leaderboard leads every view; Pole Position's avatar sits beside it
     container.addSeparatorComponents(new SeparatorBuilder())
     const leaderboard_text = new TextDisplayBuilder().setContent(`**Leaderboard**\n${exports.challengeLeaderboardV2({ current_challenge, best, member, db, goals, user_profile }).slice(0, 1500)}`)
@@ -1969,7 +2030,7 @@ exports.challengeContainer = async function ({ current_challenge, user_profile, 
         //Leveling and Item Rewards are display settings only -- the xp, the level
         //rewards and the item are all awarded in submit.js either way
         if (exports.showsSetting(user_profile, 'level')) {
-            let progression = exports.challengeProgression({ current_challenge, submitted_time, goals, user_profile })
+            let progression = exports.challengeProgression({ current_challenge, submitted_time, goals, user_profile, wear: winnings.wear.rate })
             //the summary names the racer itself, so no separate name line here
             container.addSeparatorComponents(new SeparatorBuilder())
             container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**Experience**\n${progression.summary}`))
@@ -2024,7 +2085,7 @@ exports.challengeContainer = async function ({ current_challenge, user_profile, 
     return [container]
 }
 
-exports.challengeProgression = function ({ current_challenge, submitted_time, goals, user_profile, xp_boost = 1 }) {
+exports.challengeProgression = function ({ current_challenge, submitted_time, goals, user_profile, xp_boost = 1, wear = 1 }) {
     if (!user_profile.progression) {
         return {
             racer: current_challenge.racer,
@@ -2033,7 +2094,8 @@ exports.challengeProgression = function ({ current_challenge, submitted_time, go
     }
     let rank = exports.goalTimeRank({ submitted_time, goals })
     let medal = goal_symbols[rank] ?? ""
-    let points = Math.max(5 - rank, 0) * xp_boost
+    //whole points only, so a worn-out challenge ends up giving none
+    let points = Math.floor(Math.max(5 - rank, 0) * xp_boost * wear)
     let previous_level = exports.convertLevel(user_profile.progression[current_challenge.racer] - points)
     let level = exports.convertLevel(user_profile.progression[current_challenge.racer])
     let levelup = previous_level.level !== level.level

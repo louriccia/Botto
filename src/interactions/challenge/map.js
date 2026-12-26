@@ -12,6 +12,8 @@ const { planets } = require('../../data/sw_racer/planet.js')
 const { circuits } = require('../../data/sw_racer/circuit.js')
 const { number_with_commas, time_fix } = require('../../generic.js');
 const { condition_options } = require('./data.js')
+const { progress, potAt, worth, setKey, setSize, setName } = require('./firsts.js')
+const { truguts } = require('../../data/challenge/trugut.js')
 const { bestTimesByDeed, deedId, leadSponsor, aceOf, syndicateOf } = require('./functions.js')
 
 const playable = racers.slice(0, 23)
@@ -21,6 +23,7 @@ const views = {
     mine: { label: 'My Times', emoji: '👤', description: "What you've raced, your records and your rival" },
     coverage: { label: 'Players', emoji: '🗺️', description: 'Heat map: how many players have raced each challenge', unit: 'player' },
     runs: { label: 'Runs', emoji: '🔥', description: 'Heat map: how many times each challenge has been raced', unit: 'run' },
+    firsts: { label: 'Firsts', emoji: '❄️', description: "What's left to race, and what being first pays" },
     syndicates: { label: 'Syndicates', emoji: '📢', description: 'Who controls what' },
     syndicate: { label: 'My Syndicate', emoji: '💼', description: "What you control, share, and where you're Ace" }
 }
@@ -115,6 +118,11 @@ function survey({ db, member_id, user_profile, show, track, racer, conditions })
         }
     }
 
+    // what being first pays right now, set by set
+    const frontier = show == 'firsts' ? progress(db) : null
+    const pot = frontier ? potAt(frontier.since) : 0
+    const sets = {}
+
     const cells = {}
     const tally = {}
     const totals = { all: 0, raced: 0, controlled: 0, others: new Set(), single: 0, busiest: 0, sum: 0, rival_shared: 0, rival_ahead: 0 }
@@ -149,6 +157,15 @@ function survey({ db, member_id, user_profile, show, track, racer, conditions })
                 if (amount == 1) totals.single++
                 totals.sum += amount
                 totals.busiest = Math.max(totals.busiest, amount)
+            } else if (frontier) {
+                const set = setKey(id)
+                const pays = sets[set] ??= worth(set, frontier.raced, pot)
+                cell.time = null
+                cell.color = unraced
+                if (!players.length) {
+                    cell.label = number_with_commas(pays.amount)
+                    cell.color = heat(pays.rarity, truguts.first_pot.rarity)
+                }
             } else if (controllers[id]) {
                 totals.controlled++
                 if (show == 'syndicates') {
@@ -189,6 +206,20 @@ function survey({ db, member_id, user_profile, show, track, racer, conditions })
             '',
             `-# Redder: more ${views[show].unit}s · Dark: not raced yet`
         ]
+    } else if (frontier) {
+        const { hourly, cap, rarity } = truguts.first_pot
+        const open = Object.keys(sets).filter(set => sets[set].left).sort((a, b) => sets[a].left / setSize(a) - sets[b].left / setSize(b))
+        const done = Object.keys(sets).filter(set => !sets[set].left)
+        lines = [
+            `${board}. Being first on one pays the pot, times how rare they're getting.`,
+            `The pot is \`📀${number_with_commas(Math.round(pot / 10) * 10)}\`${pot < cap ? ` and grows \`📀${hourly}\` an hour until someone takes it.` : ', as high as it goes.'}`,
+            '',
+            ...done.map(set => `✅ **${setName(set)}**: all ${number_with_commas(setSize(set))} raced`),
+            ...open.slice(0, 8).map(set => `**${Math.floor(100 * (1 - sets[set].left / setSize(set)))}%** ${setName(set)} · ${number_with_commas(sets[set].left)} left · \`📀${number_with_commas(sets[set].amount)}\``),
+            open.length > 8 ? `-# And ${plural(open.length - 8, 'more set')}` : null,
+            '',
+            `-# Redder: pays more, up to ×${rarity} · Dark: already raced`
+        ]
     } else if (show == 'syndicates') {
         lines = [
             `${board}, **${number_with_commas(totals.controlled)}** controlled by a syndicate.`,
@@ -215,7 +246,7 @@ function survey({ db, member_id, user_profile, show, track, racer, conditions })
         ] : [`${s.emoji} **${s.name}** hasn't invested in any of these challenges.`, grey]
     }
 
-    return { cells, shown_tracks, shown_racers, laps, skips: shown_skips, nus, mirrors, backs, most, capped, totals, tally, text: lines.filter(l => l !== null).join('\n') }
+    return { cells, shown_tracks, shown_racers, laps, skips: shown_skips, nus, mirrors, backs, most, capped, scale: frontier ? truguts.first_pot.rarity : null, totals, tally, text: lines.filter(l => l !== null).join('\n') }
 }
 
 let font_load = null
@@ -289,7 +320,7 @@ async function draw(map, { track, racer }) {
                 const label = cell.label ?? (cell.time ? time_fix(cell.time) : null)
                 if (label) {
                     // white type on a dark plate, readable over every color
-                    const pw = cell.label ? 32 : cw - 12
+                    const pw = cell.label?.length < 4 ? 32 : cw - 12
                     rect(image, x + (cw - pw) / 2, y + 9, pw, ch - 18, back)
                     text(image, label, x + (cw - pw) / 2, y + 9, pw, ch - 18)
                 }
@@ -335,17 +366,18 @@ async function draw(map, { track, racer }) {
 }
 
 // a heat map's key, along the bottom: a square for each count, or 24 steps if there are more
-async function addKey(image, { most, capped }, unit) {
+async function addKey(image, { most: top, capped, scale }, unit) {
+    const most = scale ?? top
     const font = await loadFont()
     const { width, height } = image.bitmap
     const out = new Jimp(width, height + 40, back)
     image.bitmap.data.copy(out.bitmap.data) //same width, so the rows line up; composite() takes seconds here
-    const steps = Math.min(most, 24), w = Math.floor(240 / steps), bar = steps * w
+    const steps = scale ? 24 : Math.min(most, 24), w = Math.floor(240 / steps), bar = steps * w
     const x = Math.floor((width - bar) / 2), y = height + 12
     for (let i = 0; i < steps; i++) rect(out, x + i * w, y, w, 18, heat(1 + (most - 1) * i / Math.max(1, steps - 1), most))
     const label = (words, lx, align) => out.print(font, lx, y, { text: words, alignmentX: align, alignmentY: Jimp.VERTICAL_ALIGN_MIDDLE }, 110, 18)
-    label(plural(1, unit), x - 120, Jimp.HORIZONTAL_ALIGN_RIGHT)
-    label(capped ? `${most}+ ${unit}s` : plural(most, unit), x + bar + 10, Jimp.HORIZONTAL_ALIGN_LEFT)
+    label(scale ? 'x1' : plural(1, unit), x - 120, Jimp.HORIZONTAL_ALIGN_RIGHT)
+    label(scale ? `x${scale}` : capped ? `${most}+ ${unit}s` : plural(most, unit), x + bar + 10, Jimp.HORIZONTAL_ALIGN_LEFT)
     return out
 }
 
@@ -385,7 +417,7 @@ exports.mapMessage = async function ({ db, member_id, user_profile, show = 'mine
     const files = []
     if (map.totals.all) {
         let image = await draw(map, { track, racer })
-        if (map.most) image = await addKey(image, map, views[show].unit)
+        if (map.most || map.scale) image = await addKey(image, map, views[show].unit)
         files.push(new AttachmentBuilder(await image.deflateLevel(3).getBufferAsync(Jimp.MIME_PNG), { name: 'map.png' }))
         embed.setImage('attachment://map.png')
     }
