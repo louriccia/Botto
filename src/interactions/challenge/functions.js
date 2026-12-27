@@ -1673,6 +1673,14 @@ exports.rerollReceipt = function (current_challenge, user_profile) {
     }
 }
 
+// Whether this is one of today's dailies. `day` is only the day of the year, so every past
+// year has dailies carrying today's number too; the age check is what leaves them out.
+exports.isTodaysDaily = function (challenge) {
+    return challenge?.type == 'cotd'
+        && challenge.day == exports.easternTime().dayOfYear()
+        && Number(challenge.created) > Date.now() - 1000 * 60 * 60 * 48
+}
+
 // When today's reroll window shuts, as a timestamp, or null if there's no daily
 // today yet.
 //
@@ -1690,10 +1698,8 @@ exports.rerollReceipt = function (current_challenge, user_profile) {
 // yet, the day looks like it has no daily at all, and the window reads as closed on
 // the very card the reroll button belongs on.
 exports.dailyRerollDeadline = function (db, current_challenge = null) {
-    const today = exports.easternTime().dayOfYear()
-    const candidates = Object.values(db?.ch?.challenges || {})
-        .filter(c => c && c.type == 'cotd' && c.day == today)
-    if (current_challenge && current_challenge.type == 'cotd' && current_challenge.day == today) {
+    const candidates = Object.values(db?.ch?.challenges || {}).filter(exports.isTodaysDaily)
+    if (exports.isTodaysDaily(current_challenge)) {
         candidates.push(current_challenge)
     }
     const created = candidates.map(c => Number(c.created)).filter(Number.isFinite)
@@ -1712,10 +1718,7 @@ exports.dailyRerollOpen = function (db, current_challenge = null) {
 // The count is server-wide, not per player.
 exports.dailyRerollCost = function (db) {
     const base = 1000000
-    const today = exports.easternTime().dayOfYear()
-    const rerollsToday = Object.values(db.ch.challenges).filter(c =>
-        c.type == 'cotd' && c.rerolled && c.day == today && c.created > Date.now() - 1000 * 60 * 60 * 24
-    ).length
+    const rerollsToday = Object.values(db.ch.challenges).filter(c => c?.rerolled && exports.isTodaysDaily(c)).length
     return base * Math.pow(2, rerollsToday)
 }
 
@@ -1731,9 +1734,8 @@ exports.challengeMirrorReady = function (db) {
 // price printed on the card and the price the sweep checks it against cannot drift
 // apart. Returns null when there is no offer to make.
 exports.dailyRerollOffer = function (db, current_challenge) {
-    if (!db || !current_challenge || current_challenge.type !== 'cotd') return null
+    if (!db || !exports.isTodaysDaily(current_challenge)) return null
     if (current_challenge.rerolled || current_challenge.completed) return null
-    if (current_challenge.day !== exports.easternTime().dayOfYear()) return null
     if (!exports.dailyRerollOpen(db, current_challenge)) return null
     return exports.dailyRerollCost(db)
 }
@@ -1746,9 +1748,8 @@ exports.dailyRerollOffer = function (db, current_challenge) {
 // records the offer the card is showing (stamped wherever a daily is persisted), so
 // the message is re-rendered only when that no longer matches the live offer.
 exports.refreshDailyReroll = async function ({ client, db, challengesref } = {}) {
-    const today = exports.easternTime().dayOfYear()
     const live = Object.values(db?.ch?.challenges || {}).filter(c =>
-        c && c.type == 'cotd' && c.day == today && !c.rerolled && !c.completed && c.message && c.channel
+        exports.isTodaysDaily(c) && !c.rerolled && !c.completed && c.message && c.channel
     )
     for (const current_challenge of live) {
         const offer = exports.dailyRerollOffer(db, current_challenge)
