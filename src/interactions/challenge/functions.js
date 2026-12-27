@@ -20,6 +20,8 @@ const { truguts } = require('../../data/challenge/trugut.js')
 const { opening_bonuses, openingLine } = require('../../data/challenge/opening.js')
 const { streakRuns, streakBridges } = require('./streaks.js')
 const { firstBonus, firstLine } = require('./firsts.js')
+const { plot, navLine, navButton, navShopComponents, settingsPage } = require('./nav.js')
+const { charts, upgrade } = require('../../data/challenge/nav.js')
 const heat_tuning = require('../../data/challenge/heat.js')
 const { hints } = require('../../data/challenge/hint.js')
 const { tips } = require('../../data/challenge/tip.js')
@@ -40,23 +42,35 @@ const { avgSpeed, upgradeCooling, upgradeTopSpeed } = require('../../data/sw_rac
 const { getRacers } = require('../../services/racerService.js')
 
 
-exports.getGoalTimes = function ({ track, racer, skips, nu, laps, backwards, best } = {}) {
-    let upg = nu ? 0 : 5
-    let times = [
-        getGoalTime({ track, racer, acceleration: upg, top_speed: upg, cooling: upg, laps, length_mod: 1.02, uh_mod: 1.05, us_mod: 1.05, deaths: 0.25 + .25 * tracks[track].difficulty }),
-        getGoalTime({ track, racer, acceleration: upg, top_speed: upg, cooling: upg, laps, length_mod: 1.05, uh_mod: 1.10, us_mod: 1.10, deaths: 0.3 + .4 * tracks[track].difficulty }),
-        getGoalTime({ track, racer, acceleration: upg, top_speed: upg, cooling: upg, laps, length_mod: 1.10, uh_mod: 1.15, us_mod: 1.15, deaths: 0.5 + .75 * tracks[track].difficulty }),
-        getGoalTime({ track, racer, acceleration: upg, top_speed: upg, cooling: upg, laps, length_mod: 1.18, uh_mod: 1.30, us_mod: 1.30, deaths: 0.5 + 1.5 * tracks[track].difficulty }),
-        getGoalTime({ track, racer, acceleration: upg, top_speed: upg, cooling: upg, laps, length_mod: 1.25, uh_mod: 1.45, us_mod: 1.45, deaths: 0.5 + 2 * tracks[track].difficulty })
-    ]
-    if (best?.length) {
-        let record = best[0].time
-        const weight = skips ? 0.8 : backwards ? 0.7 : 0.5
-        const adjust = (record * weight + times[0] * (1 - weight)) / times[0]
-        times = times.map(t => t * adjust * (backwards ? 1.1 : 1))
+//What each medal's goal allows over a perfect run, best first: [length, uh, us, deaths, deaths per difficulty]
+const goal_mods = [[1.02, 1.05, 1.05, 0.25, 0.25], [1.05, 1.10, 1.10, 0.3, 0.4], [1.10, 1.15, 1.15, 0.5, 0.75], [1.18, 1.30, 1.30, 0.5, 1.5], [1.25, 1.45, 1.45, 0.5, 2]]
+//The simulated part never changes and is slow enough to matter over hundreds of challenges, so it's kept
+const goalCache = new Map()
+function simulatedGoal({ track, racer, nu, laps }, i) {
+    const key = [track, racer, nu ? 1 : 0, laps, i].join('_')
+    if (!goalCache.has(key)) {
+        const upg = nu ? 0 : 5
+        const [length_mod, uh_mod, us_mod, base, rate] = goal_mods[i]
+        goalCache.set(key, getGoalTime({ track, racer, acceleration: upg, top_speed: upg, cooling: upg, laps, length_mod, uh_mod, us_mod, deaths: base + rate * tracks[track].difficulty }))
     }
+    return goalCache.get(key)
+}
 
-    return times
+//One medal's goal time (0 is diamond). Once there's a record, goals move partway toward it
+exports.goalTime = function ({ track, racer, skips, nu, laps, backwards, record = null } = {}, i = 0) {
+    const time = simulatedGoal({ track, racer, nu, laps }, i)
+    if (record === null) {
+        return time
+    }
+    const diamond = simulatedGoal({ track, racer, nu, laps }, 0)
+    const weight = skips ? 0.8 : backwards ? 0.7 : 0.5
+    const adjust = (record * weight + diamond * (1 - weight)) / diamond
+    return time * adjust * (backwards ? 1.1 : 1)
+}
+
+exports.getGoalTimes = function ({ best, ...setup } = {}) {
+    const record = best?.length ? best[0].time : null
+    return goal_mods.map((m, i) => exports.goalTime({ ...setup, record }, i))
 }
 
 exports.trugutsEarned = function (player) {
@@ -167,7 +181,8 @@ exports.trugutsEarned = function (player) {
     return report
 }
 
-exports.initializeChallenge = function ({ user_profile, member_id, type, name, avatar, user, circuit, db, interaction } = {}) {
+//With `nav`, a private challenge is rolled from the player's loaded charts; `avoid` is the one being rerolled
+exports.initializeChallenge = function ({ user_profile, member_id, type, name, avatar, user, circuit, db, interaction, nav = false, avoid = null } = {}) {
 
     //get values
     let random_racer = Math.floor(Math.random() * 23)
@@ -258,6 +273,14 @@ exports.initializeChallenge = function ({ user_profile, member_id, type, name, a
             backwards: backwards,
         },
         hunt_bonus: 0,
+    }
+    const plotted = nav && type == 'private' ? plot({ db, member_id, user_profile, avoid }) : null
+    if (plotted) {
+        challenge.nav = plotted.nav
+        if (plotted.pick) {
+            const { racer, track, conditions } = plotted.pick
+            challenge = { ...challenge, racer, track, conditions: { ...conditions } }
+        }
     }
     if (type == 'private') {
         challenge.player = { member: member_id, name, avatar, user }
@@ -599,6 +622,10 @@ exports.generateChallengeDescription = function ({ current_challenge, db, user_p
     }
 
     desc = [exports.getFeedbackTally(db, current_challenge), (!current_challenge.completed && !current_challenge.rerolled ? expiration : ''), (current_challenge.predictions && !current_challenge.completed ? exports.getPredictors(current_challenge) : "")].filter(d => ![null, undefined, ''].includes(d)).join(" | ")
+    const nav_line = navLine(current_challenge)
+    if (nav_line) {
+        desc += (desc ? "\n" : "") + nav_line
+    }
     const opening = openingLine(current_challenge)
     if (opening) {
         desc = opening + (desc ? "\n" + desc : "")
@@ -2724,6 +2751,7 @@ exports.menuComponents = function () {
                 .setStyle(ButtonStyle.Secondary)
                 .setEmoji('🏆')
         )
+        .addComponents(navButton())
 
     return [row1, row2]
 }
@@ -2952,20 +2980,18 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
             },
             options: exports.multiplierComponents({ selection })
         },
-        // {
-        //     label: `Nav Computer`,
-        //     value: 'homing',
-        //     pricemap: true,
-        //     price: { "1": 2000000, "2": 8000000, "3": 48000000 },
-        //     description: "Navigate your way through a galaxy of random challenges",
-        //     info: "Mid Rim Territories: Botto will only roll challenges that apply to unearned achievements.\n" +
-        //         "Outer Rim Territories: Botto will only roll challenges that the user has not played.\n" +
-        //         "Unknown Regions: Botto will only roll challenges that have no submissions.\n\nAll effects can be enabled or disabled in settings.",
-        //     emoji: {
-        //         name: "🧭"
-        //     },
-        //     options: exports.navComponents({ context: 'shop' })
-        // },
+        {
+            label: `Nav Computer`,
+            value: 'navcomputer',
+            pricemap: true,
+            price: Object.fromEntries([...Object.entries(charts), ['upgrade', upgrade]].map(([key, c]) => [key, c.price])),
+            description: "Choose what kind of challenges you roll",
+            info: "Load charts to choose what kind of challenges Botto rolls for you.",
+            emoji: {
+                name: "🧭"
+            },
+            options: selection?.[1]?.[0] == 'navcomputer' ? navShopComponents({ db, member_id: player, user_profile }) : undefined
+        },
         // {
         //     label: `Mind Tricks`,
         //     value: 'tricks',
@@ -2976,7 +3002,6 @@ exports.shopOptions = function ({ user_profile, player, db, selection } = {}) {
         //     emoji: {
         //         name: "🧠"
         //     },
-        //     options: exports.navComponents({ context: 'shop' })
         // },
         // {
         //     label: `No Longer a Slave`,
@@ -3119,6 +3144,9 @@ exports.shopComponents = function ({ user_profile, selection, shoptions, purchas
             .setStyle(ButtonStyle.Success)
             .setDisabled(selectable.includes(false)) // || purchased
     )
+    if (selection[1]?.[0] == 'navcomputer') {
+        purchase.addComponents(navButton('Go to Nav Computer'))
+    }
 
     comp.push(purchase)
     return comp
@@ -3566,7 +3594,8 @@ exports.inventoryComponents = function ({ user_profile, selection, db, interacti
     comp.forEach((row, i) => {
         row.components.filter(c => c.options).forEach(c => {
             c.options?.forEach(o => {
-                if (o.data.value.split(":")[0] == selection[i]?.[0]) {
+                //the role menus already mark what's worn, and what the message last showed may be out of date
+                if (o.data.value.split(":")[0] == selection[i]?.[0] && !/_(citizen|icon)$/.test(c.data.custom_id)) {
                     o.setDefault(true)
                 }
             })
@@ -4200,6 +4229,12 @@ exports.clampDefaults = function (options, max = 1) {
 //section and the settings panel, so the same menu appears wherever roles are
 //managed. `context` only picks the custom id prefix -- both routes run the same
 //equip helpers below.
+//What was just picked from a role menu. The member's own roles only catch up once Discord reports the
+//change back, so a menu redrawn from them would still show the old one. Only the main server has the roles.
+exports.justPicked = function (interaction, menu) {
+    return interaction.guild?.id == swe1r_guild && interaction.customId?.endsWith(`_${menu}`) ? interaction.values?.[0] ?? null : null
+}
+
 exports.citizenSelector = function ({ user_profile, interaction, context } = {}) {
     //the menu takes one value, so it can carry one default. A player wearing two
     //citizen roles -- a removal that errored out mid-switch, or a role handed out by
@@ -4207,11 +4242,12 @@ exports.citizenSelector = function ({ user_profile, interaction, context } = {})
     //rejects the whole message for it. The recorded citizenship is the authoritative
     //one; fall back to whichever worn role comes first
     const worn = planets.filter(p => interaction.member?.roles?.cache?.some(r => r.id === p.role))
-    const equipped = worn.find(p => exports.planetKey(p) == user_profile?.citizenship?.planet) ?? worn[0] ?? null
+    const picked = exports.justPicked(interaction, 'citizen')
+    const equipped = picked ? planets.find(p => p.role == picked) ?? null : worn.find(p => exports.planetKey(p) == user_profile?.citizenship?.planet) ?? worn[0] ?? null
     const citizen_select = new StringSelectMenuBuilder()
         .setCustomId(`challenge_random_${context}_citizen`)
         .setPlaceholder("Citizen roles")
-        .setMinValues(0)
+        .setMinValues(1)
         .setMaxValues(1)
         .addOptions(planets.map(p => {
             let id = p.name.toLowerCase().replaceAll(" ", "_")
@@ -4225,12 +4261,14 @@ exports.citizenSelector = function ({ user_profile, interaction, context } = {})
                 default: p.role === equipped?.role
             })
         }))
+        .addOptions({ label: 'No citizenship', value: 'no', description: 'Give up your citizen role', emoji: { name: '🚫' } })
     return new ActionRowBuilder().addComponents(citizen_select)
 }
 
 exports.emojiRoleSelector = function ({ user_profile, interaction, context } = {}) {
     //a role whose emoji has since left the server has no entry in emojimap --
     //skip it rather than splitting undefined
+    const picked = exports.justPicked(interaction, 'icon')
     let emoji_roles = user_profile.roles?.emoji ? Object.values(user_profile.roles.emoji).map(role => {
         let emoji = Object.values(emojimap).find(e => e.includes(role.emoji_id))
         if (!emoji) {
@@ -4242,7 +4280,7 @@ exports.emojiRoleSelector = function ({ user_profile, interaction, context } = {
             emoji: {
                 id: role.emoji_id
             },
-            default: interaction.member?.roles?.cache?.some(r => r.id === role.id) ?? false
+            default: picked ? role.id == picked : interaction.member?.roles?.cache?.some(r => r.id === role.id) ?? false
         })
     }).filter(r => r) : []
     //same single-select rule as the citizen menu above: a player wearing two icon
@@ -4254,6 +4292,7 @@ exports.emojiRoleSelector = function ({ user_profile, interaction, context } = {
                 label: 'No icon',
                 value: 'no',
                 description: "Clear your role icon",
+                emoji: { name: '🚫' }
             }
         )
     } else {
@@ -4271,7 +4310,7 @@ exports.emojiRoleSelector = function ({ user_profile, interaction, context } = {
     const emoji_role_select = new StringSelectMenuBuilder()
         .setCustomId(`challenge_random_${context}_icon`)
         .setPlaceholder("Emoji icon roles")
-        .setMinValues(0)
+        .setMinValues(1)
         .setMaxValues(1)
         .addOptions(emoji_roles)
     return new ActionRowBuilder().addComponents(emoji_role_select)
@@ -4374,40 +4413,19 @@ exports.equipEmojiRole = async function ({ interaction, member_id, user_profile 
     return true
 }
 
-exports.settingsEmbed = function ({ user_profile, name, avatar } = {}) {
-    const settingsEmbed = new EmbedBuilder()
-        .setAuthor({ name: "My Random Challenge Settings" })
-        //.setDescription("Customize the odds for your random challenge conditions to adjust the frequency of different conditions. Set your winnings pattern and enable/disable other settings in the drop down. Non-standard bonuses are only awarded if condition odds are less than or equal to 25%.")
-        //.setFooter({ text: name, iconURL: avatar })
-        .setColor("#ED4245")
-    let winnings = Number(user_profile.settings.winnings)
-    settingsEmbed
-        .addFields(
-            {
-                name: "Your Odds",
-                value: ['skips', 'no_upgrades', 'non_3_lap', 'mirror_mode', 'backwards'].map(odd =>
-                    `${user_profile.settings[odd]}% ${capitalize(odd).replaceAll("_", " ")} ${user_profile.settings[odd] > 0 && user_profile.settings[odd] <= 25 ? `\`+📀${truguts.non_standard}\`` : ''}`
-                ).join("\n"),
-                inline: true
-            })
-        .addFields({ name: "Your Winnings: " + winnings_map[winnings].name, value: winnings_map[winnings].text, inline: true })
-    return settingsEmbed
+//The settings that are either on or off, each with its own button
+exports.display_settings = {
+    predictions: { emoji: '🔮', label: 'Predictions', description: 'Players can make predictions on your challenges' },
+    timediff: { emoji: '⏱️', label: 'Time Difference', description: 'Show time differences on the leaderboard' },
+    flavor: { emoji: '✒️', label: 'Flavor Text', description: 'Show flavor text on your challenges' },
+    level: { emoji: '<a:guidearrow:891128437354401842>', label: 'Leveling', description: 'Show racer and player XP and level rewards' },
+    item: { emoji: '🎁', label: 'Item Rewards', description: 'Show item rewards' },
+    achievements: { emoji: '🏆', label: 'Achievements', description: 'Show achievement progress' }
 }
 
-exports.settingsComponents = function (user_profile, interaction) {
-    const row1 = new ActionRowBuilder()
-        .addComponents(
-            new ButtonBuilder()
-                .setCustomId("challenge_random_settings_odds")
-                .setLabel("Customize Odds")
-                .setStyle(ButtonStyle.Secondary)
-                .setEmoji('⚖️'),
-            new ButtonBuilder()
-                .setCustomId("challenge_random_settings_default")
-                .setLabel("Reset to Default")
-                .setStyle(ButtonStyle.Secondary)
-        )
-    const row2 = new ActionRowBuilder()
+//The General tab of the settings; the Rolls tab is navMessage in nav.js
+exports.settingsPanel = function (user_profile, interaction) {
+    const winnings = winnings_map[Number(user_profile.settings.winnings)] ?? winnings_map[settings_default.winnings]
     const winnings_selector = new StringSelectMenuBuilder()
         .setCustomId('challenge_random_settings_winnings')
         .setPlaceholder("Set Winnings")
@@ -4421,81 +4439,41 @@ exports.settingsComponents = function (user_profile, interaction) {
             default: user_profile.settings.winnings == i
         })
     }
-    row2.addComponents(winnings_selector)
 
-    const settings = [
-        {
-            value: 'predictions',
-            label: 'Predictions',
-            description: 'Players can make predictions on my challenges',
-            emoji: {
-                name: '🔮'
-            }
-        },
-        {
-            value: 'timediff',
-            label: 'Time Difference',
-            description: 'Display time difference on challenge leaderboard',
-            emoji: {
-                name: '⏱️'
-            }
-        },
-        {
-            value: 'flavor',
-            label: 'Flavor Text',
-            description: 'Display flavor text on my random challenges',
-            emoji: {
-                name: '✒'
-            }
-        },
-        {
-            value: 'level',
-            label: 'Leveling',
-            description: 'Display racer/player XP and level rewards on my challenges',
-            emoji: {
-                id: '891128437354401842'
-            }
-        },
-        {
-            value: 'item',
-            label: 'Item Rewards',
-            description: 'Display item rewards on my random challenges',
-            emoji: {
-                name: '🎁'
-            }
-        },
-        {
-            value: 'achievements',
-            label: 'Achievements',
-            description: 'Display achievement stats on my random challenges',
-            emoji: {
-                name: '🏆'
-            }
+    const display = Object.entries(exports.display_settings).map(([key, { emoji, label, description }]) => {
+        const on = exports.showsSetting(user_profile, key)
+        return {
+            text: `${emoji} **${label}**\n-# ${description}`,
+            button: new ButtonBuilder()
+                .setCustomId(`challenge_random_settings_toggle_${key}`)
+                .setLabel(on ? 'On' : 'Off')
+                .setStyle(on ? ButtonStyle.Success : ButtonStyle.Secondary)
         }
+    })
+    const parts = [
+        `**Winnings: ${winnings.name}**\n${winnings.text.replaceAll('\n', ' · ')}`,
+        winnings_selector,
+        null,
+        ...display
     ]
-    const other_selector = new StringSelectMenuBuilder()
-        .setCustomId('challenge_random_settings_other')
-        .setPlaceholder("Other Settings")
-        .setMinValues(0)
-        .setMaxValues(settings.length)
-        .addOptions(settings.map(option => { return { ...option, default: exports.showsSetting(user_profile, option.value) } }))
-    const row3 = new ActionRowBuilder().addComponents(other_selector)
-    let comp = [row1, row2, row3]
     //The same citizen and emoji icon selectors the inventory's Roles section uses,
     //shown on the same terms it shows them: always. Both menus describe what is
     //still locked, which is the point of seeing them, and the guild check lives in
     //the equip helpers rather than here -- gating the rows on it only meant they
     //never appeared in the test guild.
     if (interaction?.member) {
-        comp.push(exports.citizenSelector({ user_profile, interaction, context: 'settings' }))
-        comp.push(exports.emojiRoleSelector({ user_profile, interaction, context: 'settings' }))
+        parts.push(
+            null,
+            '**Roles**\n-# Your citizenship and role icon',
+            exports.citizenSelector({ user_profile, interaction, context: 'settings' }),
+            exports.emojiRoleSelector({ user_profile, interaction, context: 'settings' })
+        )
     }
-    if (user_profile.effects?.nav_computer) {
-        comp.push(...exports.navComponents({ context: 'settings', user_profile }))
-    }
-    //Discord allows five action rows per message. Nav sits last because it is the
-    //one selector that still does nothing, so it is the one that can be spared.
-    return comp.slice(0, 5)
+    parts.push(null, new ButtonBuilder()
+        .setCustomId('challenge_random_settings_default')
+        .setLabel('Reset to Default')
+        .setStyle(ButtonStyle.Secondary))
+    return settingsPage('general', parts)
 }
 
 exports.racerHint = function ({ racer, count, db } = {}) {
@@ -4620,39 +4598,6 @@ exports.multiplierComponents = function ({ selection }) {
         })
     }
 
-    const row1 = new ActionRowBuilder().addComponents(multi_selector)
-    return [row1]
-}
-
-exports.navComponents = function ({ context, user_profile } = {}) {
-    const multi_selector = new StringSelectMenuBuilder()
-        .setCustomId(context == 'shop' ? 'challenge_random_shop_2' : 'challenge_random_settings_nav')
-        .setPlaceholder('Nav Computer')
-        .setMinValues(context == 'settings' ? 0 : 1)
-        .setMaxValues(1)
-
-    let options = [{
-        label: `Mid Rim Territories${context == 'shop' ? '(📀2,000,000)' : ''}`,
-        value: "1",
-        description: `Botto will only roll challenges that apply to unearned achievements.`
-    },
-    {
-        label: `Outer Rim Territories${context == 'shop' ? '(📀8,000,000)' : ''}`,
-        value: "2",
-        description: `Botto will only roll challenges that the user has not played.`
-    },
-    {
-        label: `Unknown Regions${context == 'shop' ? '(📀48,000,000)' : ''}`,
-        value: "3",
-        description: `Botto will only roll challenges that have no submissions.`
-    }]
-
-    if (context == 'settings') {
-        options = options.filter(o => user_profile.effects?.nav_computer?.[o.value]).map(o => ({
-            ...o, default: user_profile?.settings?.nav && Object.values(user_profile?.settings?.nav).includes(o.value)
-        }))
-    }
-    multi_selector.addOptions(options)
     const row1 = new ActionRowBuilder().addComponents(multi_selector)
     return [row1]
 }

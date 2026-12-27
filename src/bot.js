@@ -197,6 +197,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
 client.once(Events.ClientReady, async () => {
     console.log('Ready!')
+    require('./interactions/challenge/nav.js').warmLengths()
 
     // reset bot nickname and avatar on startup
     try {

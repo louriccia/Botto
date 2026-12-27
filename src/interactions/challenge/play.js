@@ -1,4 +1,5 @@
 const { initializeChallenge, updateChallenge, checkActive } = require('./functions.js');
+const { navEmpty } = require('./nav.js');
 
 exports.play = async function ({ current_challenge, current_challenge_ref, interaction, db, database, member_id, botto_name, user_profile, profile_ref, user_key, member_avatar } = {}) {
     if (interaction.guildId == '1135800421290627112') {
@@ -39,7 +40,12 @@ exports.play = async function ({ current_challenge, current_challenge_ref, inter
         return
     }
     let type = interaction.member.voice?.channel?.id == '441840193754890250' ? 'multiplayer' : 'private'
-    current_challenge = initializeChallenge({ user_profile, member_id, type, name: botto_name, avatar: member_avatar, user: user_key, db, interaction })
+    const empty = type == 'private' ? navEmpty({ db, member_id, user_profile }) : null
+    if (empty) {
+        interaction.reply(empty)
+        return
+    }
+    current_challenge = initializeChallenge({ user_profile, member_id, type, name: botto_name, avatar: member_avatar, user: user_key, db, interaction, nav: true })
     const reply = await updateChallenge({ client: interaction.client, db, user_profile, current_challenge, current_challengeref: current_challenge_ref, profile_ref, member: member_id, name: botto_name, avatar: member_avatar, interaction })
     try {
         const challenge_reply = await interaction.reply(reply)

@@ -1,4 +1,5 @@
-const { initializeChallenge, updateChallenge, playButton, notYoursEmbed, isActive, expiredEmbed, manageTruguts, applyHeat, sponsorHolders, splitByWeight, recordLedger } = require('./functions.js');
+const { initializeChallenge, deedId, updateChallenge, playButton, notYoursEmbed, isActive, expiredEmbed, manageTruguts, applyHeat, sponsorHolders, splitByWeight, recordLedger } = require('./functions.js');
+const { navEmpty } = require('./nav.js');
 const { editMessage } = require('../../discord.js');
 
 const { EmbedBuilder } = require('discord.js');
@@ -39,6 +40,13 @@ exports.reroll = async function ({ interaction, current_challenge, current_chall
             .setTitle("<:WhyNobodyBuy:589481340957753363> Insufficient Truguts")
             .setDescription("*'No money, no challenge, no reroll!'*\nYou do not have enough truguts to reroll this challenge.\n\nReroll cost: `📀" + number_with_commas(truguts.reroll) + "`")
         interaction.reply({ embeds: [noMoney], ephemeral: true })
+        return
+    }
+    //nothing else on the loaded charts: say so before anything is charged or closed
+    const avoid = deedId(current_challenge)
+    const empty = navEmpty({ db, member_id, user_profile, avoid })
+    if (empty) {
+        interaction.reply(empty)
         return
     }
     //process purchase
@@ -84,7 +92,7 @@ exports.reroll = async function ({ interaction, current_challenge, current_chall
 
     //prepare new challenge
     let rerolltype = 'private'
-    current_challenge = initializeChallenge({ user_profile, member_id, type: rerolltype, name: botto_name, avatar: member_avatar, user: user_key, db, interaction })
+    current_challenge = initializeChallenge({ user_profile, member_id, type: rerolltype, name: botto_name, avatar: member_avatar, user: user_key, db, interaction, nav: true, avoid })
     if (fled_penalty) {
         //stamped before the first render so the new card can say why it won't pay the bonus
         current_challenge.heat_fled = { from: fled_penalty.title, host: fled_penalty.host ?? null }
